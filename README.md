@@ -114,6 +114,11 @@ für Windows geschrieben.
 
 ### Schritt 1: Python installieren
 
+> **Was passiert ohne Python?** Das Programm kann nicht laufen. `start.bat`
+> erkennt das und zeigt eine Anleitung an. Danach öffnet es die
+> Python-Downloadseite im Browser. Es wird nichts verändert oder installiert,
+> bis Python vorhanden ist.
+
 Python ist die Programmiersprache, in der das Programm geschrieben ist.
 Sie wird einmalig installiert, ähnlich wie jedes andere Programm.
 
@@ -132,10 +137,21 @@ Sie wird einmalig installiert, ähnlich wie jedes andere Programm.
 
 Der Programmcode ist auf **GitHub** gespeichert. GitHub ist eine Webseite, auf
 der Programmcode abgelegt und versioniert wird, ähnlich wie ein gemeinsames
-Netzlaufwerk mit Änderungsverlauf. Zum Herunterladen brauchen Sie **kein
-Konto**.
+Netzlaufwerk mit Änderungsverlauf.
 
-1. Öffnen Sie <https://github.com/boehmhaussermann/18653-Auswertung>.
+Das Projekt ist **privat**: Nur freigeschaltete Personen können es sehen.
+Sie brauchen deshalb
+
+- ein (kostenloses) GitHub-Konto, Anmeldung unter <https://github.com/login>, und
+- eine Freigabe für dieses Projekt. Bitten Sie die verantwortliche Person,
+  Ihren GitHub-Benutzernamen einzuladen. Die Einladung kommt per E-Mail und
+  muss einmal angenommen werden.
+
+Ohne Anmeldung und Freigabe zeigt GitHub für das Projekt nur
+„404 – Page not found“ an. Das ist kein Fehler, sondern der Zugriffsschutz.
+
+1. Melden Sie sich bei GitHub an und öffnen Sie
+   <https://github.com/boehmhaussermann/18653-Auswertung>.
 2. Klicken Sie oben rechts über der Dateiliste auf den grünen Knopf
    **„Code“**.
 3. Wählen Sie ganz unten **„Download ZIP“**.
@@ -299,7 +315,9 @@ Im gewählten Exportordner entstehen:
 
 | Meldung / Problem | Ursache und Lösung |
 |---|---|
-| „Python wurde nicht gefunden“ | Python nicht installiert oder Haken „Add python.exe to PATH“ vergessen. Python-Installer erneut starten → „Modify“ bzw. neu installieren mit Haken. |
+| „Python (Version 3.10 oder neuer) wurde nicht gefunden“ | Python nicht installiert, zu alt, oder Haken „Add python.exe to PATH“ vergessen. `start.bat` öffnet dann automatisch die Python-Downloadseite. Python installieren (mit Haken), danach `start.bat` erneut starten. |
+| GitHub zeigt „404 – Page not found“ | Nicht angemeldet oder keine Freigabe für das private Projekt, siehe Installation, Schritt 2. |
+| Programm startet nach Python-Update nicht mehr | Ordner `.venv` im Programmordner löschen, `start.bat` erneut starten (richtet sich neu ein). |
 | Fehler bei der ersten Einrichtung | Meist fehlende Internetverbindung oder Firmen-Proxy. Ordner `.venv` im Programmordner löschen, `start.bat` erneut starten. Bei Proxy-Problemen IT fragen. |
 | „Kein Schnittpunkt mit … N gefunden“ | Die Mittelwertkurve erreicht die Prüfkraft F1 nicht. Prüfkraft und Messung kontrollieren. Die Probe wird als n. i. O. mit Bemerkung geführt. |
 | „L2 … liegt unter dem tiefsten Messpunkt“ / Ergebnis „prüfen“ | Siehe [Messbereich und das Ergebnis „prüfen“](#messbereich-und-das-ergebnis-prüfen). Ursache steht in der Bemerkung: L1 zu niedrig oder Prüfweg zu kurz. |
@@ -319,6 +337,7 @@ requirements.txt        benötigte Python-Pakete
 src/config.py           Prüfmodi und Standardwerte  ← hier Standardwerte ändern
 src/user_input.py       alle Dialogfenster (Tkinter), Zahleneingabe mit Komma
 src/theme.py            Farben für Fenster, Diagramme und Berichte
+assets/                 Firmenlogo (logo.png, logo@2x.png) und Fenstersymbol (icon.png)
 src/excel_reader.py     Einlesen der Excel-Blätter
 src/cycle_detector.py   Zyklussuche, Mittelwertkurve, L1/L2, Fmax/Fmin, Prüfung
 src/exporter.py         Diagramme DE/EN (matplotlib); Texte in LANGUAGES

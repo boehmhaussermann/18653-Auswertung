@@ -8,17 +8,33 @@ rem ------------------------------------------------------------
 chcp 65001 >nul
 cd /d "%~dp0"
 
+rem Python suchen. Es muss wirklich laufen und mindestens Version 3.10
+rem sein ("python" kann unter Windows nur ein Verweis auf den
+rem Microsoft Store sein, obwohl Python gar nicht installiert ist).
+set "CHECK=import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
 set "PY="
-where py >nul 2>nul && set "PY=py -3"
+py -3 -c "%CHECK%" >nul 2>nul && set "PY=py -3"
 if not defined PY (
-    where python >nul 2>nul && set "PY=python"
+    python -c "%CHECK%" >nul 2>nul && set "PY=python"
 )
 if not defined PY (
     echo.
-    echo FEHLER: Python wurde nicht gefunden.
-    echo Bitte Python installieren, siehe README.md, Abschnitt "Installation".
+    echo ============================================================
+    echo  Python ^(Version 3.10 oder neuer^) wurde nicht gefunden.
+    echo ============================================================
+    echo.
+    echo  Das Programm braucht Python. So geht es weiter:
+    echo.
+    echo   1. Die Python-Downloadseite wird gleich im Browser geoeffnet.
+    echo   2. "Download Python" anklicken und die Datei starten.
+    echo   3. WICHTIG: Haken bei "Add python.exe to PATH" setzen,
+    echo      dann "Install Now".
+    echo   4. Danach start.bat erneut doppelklicken.
+    echo.
+    echo  Ohne Installationsrechte bitte an die IT wenden.
     echo.
     pause
+    start "" "https://www.python.org/downloads/"
     exit /b 1
 )
 

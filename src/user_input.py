@@ -18,6 +18,7 @@ from src.config import DEFAULTS, TestParameters
 
 
 APP_TITLE = "Auswertung 18651 / 18653"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
 TOTAL_STEPS = 5
 
 
@@ -210,6 +211,8 @@ class _Window:
         self.root.attributes("-topmost", True)
         self.root.after(400, lambda: self.root.attributes("-topmost", False))
 
+        self._add_brand_bar()
+
         header = ttk.Frame(self.root, style="Header.TFrame", padding=(24, 16))
         header.pack(fill="x")
 
@@ -231,6 +234,40 @@ class _Window:
         self.footer.pack(fill="x")
 
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _add_brand_bar(self) -> None:
+        """White bar with the company logo, shown in every window."""
+
+        bar = tk.Frame(self.root, background="white", padx=24, pady=12)
+        bar.pack(fill="x")
+
+        # Larger image on high-resolution screens (> 120 dpi)
+        high_dpi = self.root.winfo_fpixels("1i") > 120
+        logo_file = ASSETS / ("logo@2x.png" if high_dpi else "logo.png")
+
+        try:
+            self.logo = tk.PhotoImage(file=str(logo_file))
+            tk.Label(bar, image=self.logo, background="white").pack(side="left")
+
+            self.icon = tk.PhotoImage(file=str(ASSETS / "icon.png"))
+            self.root.iconphoto(False, self.icon)
+        except tk.TclError:
+            # Logo missing: still usable, show the name instead
+            tk.Label(
+                bar,
+                text="HÄUSSERMANN",
+                font=(self.family, 14),
+                foreground=theme.TEXT,
+                background="white",
+            ).pack(side="left")
+
+        tk.Label(
+            bar,
+            text=APP_TITLE,
+            font=(self.family, 9),
+            foreground=theme.MUTED,
+            background="white",
+        ).pack(side="right")
 
     def add_button(self, text: str, command, primary: bool = False) -> ttk.Button:
         button = ttk.Button(
