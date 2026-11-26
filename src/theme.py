@@ -21,3 +21,7 @@ LOADING = "#2F5597"
 UNLOADING = "#548235"
 MEAN = "#C00000"
 GRID = "#D9DEE3"
+
+# "prüfen" / possibly wrong
+WARN = "#B26A00"
+WARN_LIGHT = "#FFF4E0"

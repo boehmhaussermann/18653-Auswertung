@@ -7,6 +7,7 @@ PDF test reports (A4 landscape).
                        no internal names
 """
 
+import textwrap
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -27,7 +28,7 @@ from src.exporter import draw_cycle  # noqa: E402
 
 A4_LANDSCAPE = (11.69, 8.27)
 
-ROWS_FIRST_PAGE = 11
+ROWS_FIRST_PAGE = 10
 ROWS_PER_PAGE = 22
 
 
@@ -48,22 +49,47 @@ class SampleResult:
     l1_ok: bool | None = None
     f2_ok: bool | None = None
 
-    # "cycle": no usable load cycle; "l1l2": F1 not reached / L2 outside
+    # Distance range of the mean curve ("Messbereich") [mm]
+    range_min: float | None = None
+    range_max: float | None = None
+
+    # Evaluation stopped: "cycle" = no usable load cycle,
+    # "l1l2" = mean curve never reaches F1
     error_kind: str | None = None
     error: str | None = None
+
+    # Values exist but may be wrong (e.g. L2 outside measured range)
+    warnings_de: list[str] = field(default_factory=list)
+    warnings_en: list[str] = field(default_factory=list)
 
     mean_curve: pd.DataFrame | None = field(default=None, repr=False)
 
     @property
+    def verdict(self) -> bool | None:
+        """True = i. O., False = n. i. O., None = cannot be decided."""
+        if self.error_kind is not None:
+            return False
+        if self.l1_ok is False or self.f2_ok is False:
+            return False
+        if self.l1_ok and self.f2_ok:
+            return True
+        return None
+
+    @property
     def passed(self) -> bool:
-        return bool(self.l1_ok and self.f2_ok)
+        return self.verdict is True
+
+    @property
+    def flagged(self) -> bool:
+        return bool(self.warnings_de)
 
     @property
     def l1_point(self) -> tuple[float, float] | None:
         return None if self.L1 is None else (self.L1, self.F1)
 
     @property
-    def l2_point(self) -> tuple[float, float] | None:
+    def l2_point(self) -> tuple[float, float | None] | None:
+        """(L2, F2); F2 is None if L2 lies outside the measured range."""
         return None if self.L2 is None else (self.L2, self.F2)
 
 
@@ -83,6 +109,7 @@ TEXTS = {
         "samples": "Proben",
         "pass": "i. O.",
         "fail": "n. i. O.",
+        "check": "prüfen",
         "method_title": "Auswertungsmethode",
         "method": (
             "Ausgewertet wird jeweils der letzte Lastzyklus. Belastungs- und "
@@ -90,7 +117,9 @@ TEXTS = {
             "größte Weg, bei dem die Mittelwertkurve die Prüfkraft F1 "
             "erreicht.\nL2 = L1 − Wegdifferenz, F2 = Kraft der "
             "Mittelwertkurve bei L2. Eine Probe ist i. O., wenn L1 und F2 "
-            "innerhalb ihrer Prüfgrenzen liegen (Grenzen eingeschlossen)."
+            "innerhalb ihrer Prüfgrenzen liegen (Grenzen eingeschlossen).\n"
+            "Liegt L2 unter dem tiefsten Messpunkt, ist F2 nicht bestimmbar: "
+            "Ergebnis „prüfen“ (bzw. n. i. O., wenn L1 schon außerhalb liegt)."
         ),
         "table_title": "Ergebnisse",
         "table_continued": "Ergebnisse (Fortsetzung)",
@@ -99,13 +128,14 @@ TEXTS = {
             "Fmin [N]", "Fmax−Fmin [N]", "Prüfung L1", "Prüfung F2",
             "Ergebnis",
         ],
-        "remarks": "Bemerkungen",
+        "remarks": "Bemerkungen und Hinweise (* = Werte möglicherweise falsch)",
         "error_cycle": "Kein auswertbarer Lastzyklus.",
         "error_l1l2": "Auswertung L1/L2 nicht möglich.",
         "page": "Seite {page} von {pages}",
         "footer": "Auswertung 18651 / 18653",
         "plot_title": "{name}",
-        "plot_summary": "L1 = {L1} mm  ({l1})     F2 = {F2} N  ({f2})     Ergebnis: {result}",
+        "plot_summary": "L1 = {L1} mm  ({l1})     F2 = {F2}  ({f2})     Ergebnis: {result}",
+        "f2_none": "nicht bestimmbar",
         "decimal": ",",
     },
     "en": {
@@ -123,6 +153,7 @@ TEXTS = {
         "samples": "Samples",
         "pass": "Pass",
         "fail": "Fail",
+        "check": "Inconclusive",
         "method_title": "Evaluation method",
         "method": (
             "The last load cycle of each sample is evaluated. Loading and "
@@ -130,7 +161,9 @@ TEXTS = {
             "distance at which the mean curve reaches the test force F1.\n"
             "L2 = L1 − distance, F2 = force of the mean curve at L2. A "
             "sample passes if L1 and F2 are within their limits (limits "
-            "included)."
+            "included).\nIf L2 lies below the lowest measured point, F2 "
+            "cannot be determined: result „Inconclusive“ (or Fail if L1 "
+            "is already out of limits)."
         ),
         "table_title": "Results",
         "table_continued": "Results (continued)",
@@ -138,16 +171,14 @@ TEXTS = {
             "Sample", "L1 [mm]", "L2 [mm]", "F2 [N]", "Fmax [N]",
             "Fmin [N]", "Fmax−Fmin [N]", "L1 check", "F2 check", "Result",
         ],
-        "remarks": "Remarks",
+        "remarks": "Remarks and notes (* = values possibly wrong)",
         "error_cycle": "No evaluable load cycle found.",
-        "error_l1l2": (
-            "Evaluation not possible: the mean curve does not reach F1 "
-            "or L2 lies outside the measured range."
-        ),
+        "error_l1l2": "Evaluation not possible: the mean curve does not reach F1.",
         "page": "Page {page} of {pages}",
         "footer": "Force-distance evaluation",
         "plot_title": "Sample {number}",
-        "plot_summary": "L1 = {L1} mm  ({l1})     F2 = {F2} N  ({f2})     Result: {result}",
+        "plot_summary": "L1 = {L1} mm  ({l1})     F2 = {F2}  ({f2})     Result: {result}",
+        "f2_none": "not determinable",
         "decimal": ".",
     },
 }
@@ -173,16 +204,29 @@ def _verdict(ok: bool | None, texts: dict) -> str:
     return texts["pass"] if ok else texts["fail"]
 
 
-def _remark(sample: SampleResult, language: str, texts: dict) -> str | None:
-    if sample.error_kind is None:
-        return None
-    if language == "de" and sample.error:
-        return sample.error
-    return texts[f"error_{sample.error_kind}"]
+def _result(sample: SampleResult, texts: dict) -> str:
+    verdict = sample.verdict
+    if verdict is None:
+        return texts["check"]
+    return texts["pass"] if verdict else texts["fail"]
+
+
+def _notes(sample: SampleResult, language: str, texts: dict) -> list[str]:
+    """Error message and warnings of one sample."""
+
+    notes = []
+    if sample.error_kind is not None:
+        if language == "de" and sample.error:
+            notes.append(sample.error)
+        else:
+            notes.append(texts[f"error_{sample.error_kind}"])
+    notes += sample.warnings_de if language == "de" else sample.warnings_en
+    return notes
 
 
 def _sample_name(sample: SampleResult, language: str) -> str:
-    return sample.sheet_name if language == "de" else f"Sample {sample.number}"
+    name = sample.sheet_name if language == "de" else f"Sample {sample.number}"
+    return f"{name} *" if sample.flagged else name
 
 
 # ============================================================
@@ -281,14 +325,24 @@ def _overview(fig, texts, params, samples, source, created) -> float:
         y -= 0.03
 
     # Right column: counters
-    passed = sum(sample.passed for sample in samples)
+    verdicts = [sample.verdict for sample in samples]
     tiles = [
         (len(samples), texts["samples"], theme.ACCENT, theme.ACCENT_LIGHT),
-        (passed, texts["pass"], theme.OK, theme.OK_LIGHT),
-        (len(samples) - passed, texts["fail"], theme.NOT_OK, theme.NOT_OK_LIGHT),
+        (verdicts.count(True), texts["pass"], theme.OK, theme.OK_LIGHT),
+        (verdicts.count(False), texts["fail"], theme.NOT_OK, theme.NOT_OK_LIGHT),
     ]
+    if None in verdicts:
+        tiles.append(
+            (verdicts.count(None), texts["check"], theme.WARN, theme.WARN_LIGHT)
+        )
+
+    gap = 0.012
+    width = (0.40 - gap * (len(tiles) - 1)) / len(tiles)
     for index, (number, label, colour, background) in enumerate(tiles):
-        _tile(fig, 0.56 + index * 0.137, 0.70, 0.125, 0.115, number, label, colour, background)
+        _tile(
+            fig, 0.56 + index * (width + gap), 0.70, width, 0.115,
+            number, label, colour, background,
+        )
 
     # Method
     fig.text(
@@ -301,7 +355,7 @@ def _overview(fig, texts, params, samples, source, created) -> float:
         linespacing=1.4,
     )
 
-    return min(y, 0.55)
+    return min(y, 0.52)
 
 
 def _table_rows(samples, language, texts) -> list[list[str]]:
@@ -316,13 +370,19 @@ def _table_rows(samples, language, texts) -> list[list[str]]:
             _number(sample.force_span, 1, texts),
             _verdict(sample.l1_ok, texts),
             _verdict(sample.f2_ok, texts),
-            _verdict(sample.passed, texts),
+            _result(sample, texts),
         ]
         if language == "de":
-            rows.append([sample.sheet_name, str(sample.number), *values])
+            rows.append([_sample_name(sample, "de"), str(sample.number), *values])
         else:
-            rows.append([f"Sample {sample.number}", *values])
+            rows.append([_sample_name(sample, "en"), *values])
     return rows
+
+
+def _column_widths(count: int) -> list[float]:
+    """First column (sample name) wider than the value columns."""
+    first = 0.17
+    return [first] + [(1 - first) / (count - 1)] * (count - 1)
 
 
 def _draw_table(fig, top, bottom, title, texts, rows, chunk) -> float:
@@ -339,6 +399,7 @@ def _draw_table(fig, top, bottom, title, texts, rows, chunk) -> float:
         cellText=rows,
         colLabels=texts["columns"],
         cellLoc="center",
+        colWidths=_column_widths(len(texts["columns"])),
         loc="upper center",
         bbox=(0, 0, 1, 1),
     )
@@ -359,6 +420,11 @@ def _draw_table(fig, top, bottom, title, texts, rows, chunk) -> float:
 
         cell.set_facecolor("white" if row % 2 else "#F8FAFC")
 
+        if column == 0 and chunk[row - 1].flagged:
+            cell.set_facecolor(theme.WARN_LIGHT)
+            cell.get_text().set_color(theme.WARN)
+            cell.get_text().set_fontweight("bold")
+
         if column in verdict_columns:
             text = cell.get_text().get_text()
             if text == texts["pass"]:
@@ -369,15 +435,21 @@ def _draw_table(fig, top, bottom, title, texts, rows, chunk) -> float:
                 cell.set_facecolor(theme.NOT_OK_LIGHT)
                 cell.get_text().set_color(theme.NOT_OK)
                 cell.get_text().set_fontweight("bold")
+            elif text == texts["check"]:
+                cell.set_facecolor(theme.WARN_LIGHT)
+                cell.get_text().set_color(theme.WARN)
+                cell.get_text().set_fontweight("bold")
 
     return top - 0.015 - height
 
 
 def _draw_remarks(fig, top, texts, language, chunk) -> None:
+    """List errors and warnings below the table."""
+
     remarks = [
-        (sample, _remark(sample, language, texts))
+        (sample, " ".join(_notes(sample, language, texts)))
         for sample in chunk
-        if sample.error_kind is not None
+        if _notes(sample, language, texts)
     ]
     if not remarks:
         return
@@ -386,18 +458,24 @@ def _draw_remarks(fig, top, texts, language, chunk) -> None:
         0.04, top - 0.035, texts["remarks"],
         fontsize=9.5, fontweight="bold", color=theme.TEXT,
     )
-    y = top - 0.065
+    y = top - 0.06
+    size, width, line = (8, 190, 0.020) if len(remarks) <= 4 else (7, 220, 0.017)
     for sample, remark in remarks:
-        fig.text(
-            0.04, y,
-            f"{_sample_name(sample, language)}: {remark}",
-            fontsize=8.5, color=theme.NOT_OK,
+        lines = textwrap.wrap(
+            f"{_sample_name(sample, language)}: {remark}", width
         )
-        y -= 0.025
+        if y - line * (len(lines) - 1) < 0.06:
+            fig.text(0.04, y, "…", fontsize=size, color=theme.MUTED)
+            break
+        colour = theme.NOT_OK if sample.error_kind else theme.WARN
+        for text in lines:
+            fig.text(0.04, y, text, fontsize=size, color=colour)
+            y -= line
+        y -= line * 0.3
 
 
 def _plot_page(fig, sample, params, language, texts) -> None:
-    ax = fig.add_axes((0.08, 0.20, 0.86, 0.64))
+    ax = fig.add_axes((0.08, 0.25, 0.86, 0.59))
     title = texts["plot_title"].format(
         name=sample.sheet_name, number=sample.number
     )
@@ -411,23 +489,35 @@ def _plot_page(fig, sample, params, language, texts) -> None:
         language,
     )
 
+    colour = {True: theme.OK, False: theme.NOT_OK, None: theme.WARN}[
+        sample.verdict
+    ]
+
     if sample.error_kind is None:
         summary = texts["plot_summary"].format(
             L1=_number(sample.L1, 3, texts),
-            F2=_number(sample.F2, 1, texts),
+            F2=(
+                f"{_number(sample.F2, 1, texts)} N"
+                if sample.F2 is not None
+                else texts["f2_none"]
+            ),
             l1=_verdict(sample.l1_ok, texts),
             f2=_verdict(sample.f2_ok, texts),
-            result=_verdict(sample.passed, texts),
+            result=_result(sample, texts),
         )
-        colour = theme.OK if sample.passed else theme.NOT_OK
-    else:
-        summary = _remark(sample, language, texts)
-        colour = theme.NOT_OK
+        fig.text(
+            0.5, 0.165, summary,
+            ha="center", fontsize=11, fontweight="bold", color=colour,
+        )
 
-    fig.text(
-        0.5, 0.09, summary,
-        ha="center", fontsize=11, fontweight="bold", color=colour,
-    )
+    notes = _notes(sample, language, texts)
+    if notes:
+        fig.text(
+            0.5, 0.135 if sample.error_kind is None else 0.165,
+            "\n".join(textwrap.fill(note, 150) for note in notes),
+            ha="center", va="top", fontsize=8.5, color=colour,
+            linespacing=1.4,
+        )
 
 
 # ============================================================

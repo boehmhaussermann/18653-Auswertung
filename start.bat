@@ -3,6 +3,7 @@ rem ------------------------------------------------------------
 rem  Startet die Auswertung 18651 / 18653 per Doppelklick.
 rem  Beim ersten Start werden die benoetigten Pakete installiert
 rem  (dauert einige Minuten, Internet noetig).
+rem  Danach laeuft das Programm ohne Konsolenfenster.
 rem ------------------------------------------------------------
 chcp 65001 >nul
 cd /d "%~dp0"
@@ -33,9 +34,16 @@ if not exist ".venv\installiert.txt" (
     echo.
 )
 
-".venv\Scripts\python.exe" main.py
-echo.
-pause
+rem "start.bat konsole" zeigt alle Ausgaben im Konsolenfenster (Fehlersuche)
+if /i "%~1"=="konsole" (
+    ".venv\Scripts\python.exe" main.py
+    echo.
+    pause
+    exit /b 0
+)
+
+rem Normaler Start: ohne Konsolenfenster, dieses Fenster schliesst sich
+start "" ".venv\Scripts\pythonw.exe" main.py
 exit /b 0
 
 :fehler

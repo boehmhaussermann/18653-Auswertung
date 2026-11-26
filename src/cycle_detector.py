@@ -210,7 +210,7 @@ def calculate_l1_l2(
     mean_curve: pd.DataFrame,
     target_force: float,
     height_difference: float,
-) -> tuple[float, float, float, float]:
+) -> tuple[float, float, float, float | None]:
     """
     Find the highest height L1 where mean force equals target_force
     (e.g. 350 N in mode 18653, 165 N in mode 18651).
@@ -223,6 +223,8 @@ def calculate_l1_l2(
 
     Returns:
         L1, F1, L2, F2
+        F2 is None if L2 lies outside the measured range
+        (see measured_range).
     """
 
     curve = mean_curve[
@@ -357,20 +359,24 @@ def calculate_l1_l2(
     # Calculate F2 at L2
     # ---------------------------------------------------------
 
+    # The mean curve only exists where loading AND unloading have data,
+    # i.e. from the lowest point of the last cycle upwards. Outside this
+    # range F2 cannot be measured; extrapolating would be guesswork.
     if L2 < distance.min() or L2 > distance.max():
 
-        raise ValueError(
-            f"L2 = {_de(L2, 9)} liegt außerhalb des "
-            f"Messbereichs "
-            f"({_de(distance.min(), 9)} bis "
-            f"{_de(distance.max(), 9)})."
+        print(
+            f"L2 = {_de(L2, 3)} mm liegt außerhalb des Messbereichs "
+            f"({_de(distance.min(), 3)} bis {_de(distance.max(), 3)} mm). "
+            "F2 nicht bestimmbar."
         )
 
-    F2 = np.interp(
+        return L1, F1, L2, None
+
+    F2 = float(np.interp(
         L2,
         distance,
         force,
-    )
+    ))
 
     return L1, F1, L2, F2
 
@@ -407,6 +413,21 @@ def print_values_around(
             ]
         ].to_string(index=False)
     )
+
+def measured_range(mean_curve: pd.DataFrame) -> tuple[float, float]:
+    """
+    Distance range in which the mean curve exists ("Messbereich").
+
+    Lower end: lowest point reached in the last cycle (maximum
+    compression). Upper end: where loading and unloading both
+    still have data (start of the cycle at the 10 N threshold).
+    """
+
+    return (
+        float(mean_curve["distance"].min()),
+        float(mean_curve["distance"].max()),
+    )
+
 
 def calculate_force_range(
     data: pd.DataFrame,
@@ -456,4 +477,4 @@ def is_within_tolerance(
     exactly on the limit (e.g. 6.4 for 6.9 ± 0.5) counts as inside.
     """
 
-    return abs(value - nominal) <= tolerance + 1e-9
+    return bool(abs(value - nominal) <= tolerance + 1e-9)

@@ -26,6 +26,7 @@ LANGUAGES: dict[str, dict[str, str]] = {
         "mode": "Modus",
         "decimal": ",",
         "saved": "Diagramm (DE) gespeichert",
+        "outside": "außerhalb des Messbereichs,\nF2 nicht bestimmbar",
     },
     "en": {
         "folder": "Diagrams_EN",
@@ -38,6 +39,7 @@ LANGUAGES: dict[str, dict[str, str]] = {
         "mode": "",  # English title is exactly "Sample <n>"
         "decimal": ".",
         "saved": "Diagramm (EN) gespeichert",
+        "outside": "outside the measured range,\nF2 not determinable",
     },
 }
 
@@ -98,6 +100,25 @@ def draw_cycle(
 
         distance, force = point
         force_name = "F1" if name == "L1" else "F2"
+
+        if force is None:
+            # L2 outside the measured range: F2 cannot be read off.
+            ax.axvline(
+                distance, color=theme.WARN, linestyle="--", linewidth=1.2,
+            )
+            ax.annotate(
+                f"{name} = {distance:.3f} mm\n{texts['outside']}".replace(
+                    ".", texts["decimal"], 1
+                ),
+                xy=(distance, 0.5),
+                xycoords=("data", "axes fraction"),
+                xytext=(6, 0),
+                textcoords="offset points",
+                fontsize=9,
+                color=theme.WARN,
+                va="center",
+            )
+            continue
 
         ax.plot(distance, force, "o", color="black", markersize=6)
 

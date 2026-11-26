@@ -50,6 +50,34 @@ Für jedes Tabellenblatt der Excel-Datei:
    L2 und L1. „Fmax-Fmin“ ist deren Differenz. Diese Werte fließen **nicht**
    in die i. O./n. i. O.-Bewertung ein.
 
+### Messbereich und das Ergebnis „prüfen“
+
+Der **Messbereich** ist der Wegbereich, in dem die Mittelwertkurve existiert:
+
+- **unten:** der tiefste Punkt, den die Maschine im letzten Zyklus
+  angefahren hat (größte Stauchung),
+- **oben:** der Beginn des Zyklus (Kraft über 10 N).
+
+F2 kann nur innerhalb dieses Bereichs abgelesen werden. Liegt
+`L2 = L1 − Wegdifferenz` **unter dem tiefsten Messpunkt**, gibt es dort keine
+Messwerte. Hochrechnen (Extrapolieren) wäre geraten, daher wird F2 als
+„nicht bestimmbar“ geführt. Alle anderen Werte (L1, L2, Fmax, Fmin) werden
+trotzdem ausgegeben, aber als **unsicher** markiert (`*` im Bericht, Spalte
+„Werte unsicher“ in der CSV), mit Begründung in „Bemerkung“.
+
+Typische Ursachen, die das Programm unterscheidet:
+
+| Ursache | Erkennung | Bedeutung |
+|---|---|---|
+| **L1 zu niedrig** | L1 liegt unter der L1-Prüfgrenze | Die Probe erreicht F1 erst bei zu kleinem Weg. Dadurch rutscht L2 nach unten, ggf. sogar ins Negative. Ergebnis **n. i. O.**, weil L1 schon durchfällt. |
+| **Prüfweg zu kurz** | L1 ist in Ordnung, L2 trotzdem unter dem tiefsten Messpunkt | Die Maschine ist nicht weit genug gefahren. Die Probe kann nicht vollständig bewertet werden: Ergebnis **prüfen**. Die Messung muss mindestens bis L2 gehen (Modus 18653 mit Sollwerten: ca. 1,3 mm, Modus 18651: ca. 0,9 mm). |
+
+Mögliche Ergebnisse je Probe also: **i. O.**, **n. i. O.** oder
+**prüfen** (nicht entscheidbar, Messung kontrollieren/wiederholen).
+
+Im Diagramm wird L2 dann als **orange gestrichelte Linie** eingezeichnet,
+damit sichtbar ist, wie weit L2 vom gemessenen Bereich entfernt liegt.
+
 ## Prüfmodi und Standardwerte
 
 | Wert                         | Modus 18651   | Modus 18653    |
@@ -121,9 +149,14 @@ Konto**.
 Doppelklicken Sie im Programmordner auf **`start.bat`**.
 
 - Beim **ersten Start** richtet das Programm sich selbst ein und lädt die
-  benötigten Zusatzpakete aus dem Internet. Das dauert einige Minuten.
-  Danach startet es automatisch.
-- Ab dem zweiten Start geht es sofort los.
+  benötigten Zusatzpakete aus dem Internet. Dabei ist ein schwarzes
+  Konsolenfenster zu sehen. Das dauert einige Minuten. Danach startet das
+  Programm automatisch.
+- Ab dem zweiten Start geht es sofort los, **ohne Konsolenfenster**: Es
+  erscheinen nur die Programmfenster.
+- Zur Fehlersuche kann das Programm mit allen Ausgaben im Konsolenfenster
+  gestartet werden: im Programmordner in die Adresszeile des Explorers
+  `cmd` eingeben, Enter drücken, dann `start.bat konsole` eingeben.
 
 > Falls Windows „Der Computer wurde durch Windows geschützt“ anzeigt:
 > auf **„Weitere Informationen“** und dann **„Trotzdem ausführen“** klicken.
@@ -168,7 +201,7 @@ dort muss ggf. Tkinter zusätzlich installiert werden (z. B. `python3-tk`).
 ## Bedienung
 
 Nach dem Start (Doppelklick auf `start.bat`) erscheinen nacheinander folgende
-Fenster. Im schwarzen Konsolenfenster laufen parallel Informationen mit.
+Fenster.
 
 Oben in jedem Fenster steht, bei welchem der fünf Schritte Sie sind.
 
@@ -185,11 +218,17 @@ Oben in jedem Fenster steht, bei welchem der fünf Schritte Sie sind.
 4. **Messdatei auswählen** (`.xlsx`).
 5. **Exportordner auswählen:** Dorthin werden Berichte, Diagramme und
    Ergebnistabelle gespeichert.
-6. Die Auswertung läuft (einige Sekunden bis wenige Minuten, je nach Anzahl
-   der Proben). Danach erscheint das Fenster **„Auswertung abgeschlossen“**
-   mit der Anzahl der Proben, i. O. und n. i. O. sowie den erstellten
-   Dateien. **„Ordner öffnen“** zeigt den Exportordner im Explorer.
-   Im Konsolenfenster steht zusätzlich die komplette Ergebnistabelle.
+6. **Auswertung läuft:** Ein Fenster mit Fortschrittsbalken zeigt, welche
+   Probe gerade ausgewertet wird (einige Sekunden bis wenige Minuten, je
+   nach Anzahl der Proben). Bitte warten, das Fenster schließt sich selbst.
+7. Danach erscheint das Fenster **„Auswertung abgeschlossen“** mit der
+   Anzahl der Proben, i. O., n. i. O. und ggf. „prüfen“, einem Hinweis auf
+   unsichere Werte sowie den erstellten Dateien. **„Ordner öffnen“** zeigt
+   den Exportordner im Explorer.
+
+Tritt ein unerwarteter Fehler auf, erscheint ein Fenster mit dem Hinweis auf
+die Datei `fehler.log` im Programmordner. Diese Datei bitte zusammen mit der
+Messdatei an die zuständige Person weitergeben.
 
 Geänderte Werte gelten nur für diesen einen Durchlauf. Beim nächsten Start
 sind wieder die Standardwerte eingetragen.
@@ -227,8 +266,10 @@ Im gewählten Exportordner entstehen:
   | Fmax-Fmin [N]   | Differenz Fmax − Fmin                                  |
   | Prüfung L1      | i. O. / n. i. O.                                       |
   | Prüfung F2      | i. O. / n. i. O.                                       |
-  | Ergebnis        | i. O. nur wenn beide Prüfungen i. O.                   |
-  | Bemerkung       | Grund, falls eine Probe nicht auswertbar war           |
+  | Messbereich von / bis [mm] | tiefster bzw. höchster Weg der Mittelwertkurve |
+  | Ergebnis        | i. O. / n. i. O. / prüfen (siehe [Messbereich](#messbereich-und-das-ergebnis-prüfen)) |
+  | Werte unsicher  | „ja“, wenn Werte möglicherweise falsch sind            |
+  | Bemerkung       | Grund, falls eine Probe nicht (vollständig) auswertbar war |
 
   **Achtung:** Vorhandene Dateien mit gleichem Namen (CSV, Berichte,
   Diagramme) werden überschrieben. Ist eine Datei gerade geöffnet (Excel,
@@ -251,7 +292,8 @@ Im gewählten Exportordner entstehen:
 
   Übersprungene Blätter (z. B. Infoblätter) erhalten keine Sample-Nummer.
 
-Die verwendeten Prüfwerte und Grenzen stehen zusätzlich im Konsolenfenster.
+- **`Protokoll_<Modus>.txt`**: alle Ausgaben der Auswertung (Parameter,
+  Zwischenschritte, Ergebnistabelle). Hilfreich bei Rückfragen.
 
 ## Häufige Probleme
 
@@ -260,7 +302,8 @@ Die verwendeten Prüfwerte und Grenzen stehen zusätzlich im Konsolenfenster.
 | „Python wurde nicht gefunden“ | Python nicht installiert oder Haken „Add python.exe to PATH“ vergessen. Python-Installer erneut starten → „Modify“ bzw. neu installieren mit Haken. |
 | Fehler bei der ersten Einrichtung | Meist fehlende Internetverbindung oder Firmen-Proxy. Ordner `.venv` im Programmordner löschen, `start.bat` erneut starten. Bei Proxy-Problemen IT fragen. |
 | „Kein Schnittpunkt mit … N gefunden“ | Die Mittelwertkurve erreicht die Prüfkraft F1 nicht. Prüfkraft und Messung kontrollieren. Die Probe wird als n. i. O. mit Bemerkung geführt. |
-| „L2 = … liegt außerhalb des Messbereichs“ | L1 − Wegdifferenz liegt unterhalb des kleinsten gemessenen Wegs. Wegdifferenz bzw. Messung prüfen. |
+| „L2 … liegt unter dem tiefsten Messpunkt“ / Ergebnis „prüfen“ | Siehe [Messbereich und das Ergebnis „prüfen“](#messbereich-und-das-ergebnis-prüfen). Ursache steht in der Bemerkung: L1 zu niedrig oder Prüfweg zu kurz. |
+| Nach Doppelklick auf `start.bat` passiert nichts | `start.bat konsole` starten (siehe Installation, Schritt 3) und die Meldungen ansehen, oder `fehler.log` im Programmordner prüfen. |
 | „Kein Zyklusstart bei 10 N gefunden“ | Die Kraft steigt im Blatt nie über 10 N. Richtige Datei/Spalten? |
 | „Überspringe Blatt: …“ | Blatt enthält weniger als 100 gültige Messwerte (z. B. Infoblatt). Normal. |
 | Umlaute in der CSV falsch | Datei per Doppelklick öffnen, nicht über „Text importieren“ mit falscher Kodierung. |

@@ -2,8 +2,10 @@
 
 import math
 import os
+import queue
 import subprocess
 import sys
+import threading
 import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
@@ -178,6 +180,16 @@ def _apply_style(root: tk.Tk) -> str:
             bordercolor=[("focus", theme.ACCENT if name == "TEntry" else border)],
             lightcolor=[("focus", theme.ACCENT if name == "TEntry" else border)],
         )
+
+    style.configure(
+        "Accent.Horizontal.TProgressbar",
+        background=theme.ACCENT,
+        troughcolor=theme.ACCENT_LIGHT,
+        bordercolor=theme.ACCENT_LIGHT,
+        lightcolor=theme.ACCENT,
+        darkcolor=theme.ACCENT,
+        thickness=10,
+    )
 
     return family
 
@@ -616,8 +628,11 @@ def show_summary(
     export_folder: Path,
     total: int,
     passed: int,
+    failed: int,
+    unclear: int,
     created: list[Path],
     problems: list[str],
+    notes: list[str] | None = None,
 ) -> None:
     """Show the result counts and created files after the evaluation."""
 
@@ -626,13 +641,15 @@ def show_summary(
     counts = ttk.Frame(window.body, style="Card.TFrame")
     counts.pack(fill="x", pady=(0, 16))
 
-    for column, (number, text, colour, background) in enumerate(
-        [
-            (total, "Proben", theme.ACCENT, theme.ACCENT_LIGHT),
-            (passed, "i. O.", theme.OK, theme.OK_LIGHT),
-            (total - passed, "n. i. O.", theme.NOT_OK, theme.NOT_OK_LIGHT),
-        ]
-    ):
+    tiles = [
+        (total, "Proben", theme.ACCENT, theme.ACCENT_LIGHT),
+        (passed, "i. O.", theme.OK, theme.OK_LIGHT),
+        (failed, "n. i. O.", theme.NOT_OK, theme.NOT_OK_LIGHT),
+    ]
+    if unclear:
+        tiles.append((unclear, "prüfen", theme.WARN, theme.WARN_LIGHT))
+
+    for column, (number, text, colour, background) in enumerate(tiles):
         tile = tk.Frame(counts, background=background, padx=22, pady=10)
         tile.grid(row=0, column=column, padx=(0 if column == 0 else 10, 0), sticky="nsew")
         counts.columnconfigure(column, weight=1)
@@ -670,6 +687,17 @@ def show_summary(
             justify="left",
         ).pack(anchor="w", pady=(8, 0))
 
+    for note in notes or []:
+        tk.Label(
+            window.body,
+            text=f"⚠  {note}",
+            foreground=theme.WARN,
+            background=theme.CARD,
+            font=(window.family, 10),
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(8, 0))
+
     def open_and_close() -> None:
         _open_folder(export_folder)
         window.close()
@@ -678,4 +706,120 @@ def show_summary(
     window.add_button("Schließen", window.close)
     window.root.bind("<Return>", lambda _e: open_and_close())
     window.root.bind("<Escape>", lambda _e: window.close())
+    window.run()
+
+
+# ============================================================
+# Loading screen
+# ============================================================
+
+def run_with_progress(task):
+    """
+    Run task(report) in a background thread while showing a
+    loading window. task calls report(done, total, text) to update
+    the progress bar (total=0: unknown duration).
+
+    Returns the task's return value; re-raises its exception.
+    """
+
+    window = _Window("Auswertung läuft …")
+
+    status = ttk.Label(
+        window.body,
+        text="Messdatei wird gelesen …",
+        style="Card.TLabel",
+        font=(window.family, 11),
+    )
+    status.pack(anchor="w")
+
+    bar = ttk.Progressbar(
+        window.body,
+        mode="indeterminate",
+        length=440,
+        style="Accent.Horizontal.TProgressbar",
+    )
+    bar.pack(fill="x", pady=(12, 6))
+    bar.start(12)
+
+    counter = ttk.Label(window.body, text="", style="Muted.TLabel")
+    counter.pack(anchor="e")
+
+    ttk.Label(
+        window.footer,
+        text=(
+            "Bitte warten. Je nach Anzahl der Proben kann das einige "
+            "Minuten dauern.\nDas Ergebnis erscheint danach automatisch."
+        ),
+        foreground=theme.MUTED,
+        justify="left",
+    ).pack(anchor="w")
+
+    messages: queue.Queue = queue.Queue()
+    outcome: list = []
+
+    def report(done: int, total: int, text: str) -> None:
+        messages.put(("progress", done, total, text))
+
+    def worker() -> None:
+        try:
+            messages.put(("done", task(report)))
+        except BaseException as error:  # noqa: BLE001 - passed to main thread
+            messages.put(("error", error))
+
+    def poll() -> None:
+        try:
+            while True:
+                message = messages.get_nowait()
+
+                if message[0] != "progress":
+                    outcome.append(message)
+                    bar.stop()
+                    window.close()
+                    return
+
+                _, done, total, text = message
+                status.configure(text=text)
+
+                if total:
+                    if str(bar.cget("mode")) != "determinate":
+                        bar.stop()
+                        bar.configure(mode="determinate", maximum=total)
+                    bar.configure(value=done)
+                    counter.configure(text=f"{round(100 * done / total)} %")
+
+        except queue.Empty:
+            pass
+
+        window.root.after(100, poll)
+
+    # The window cannot be closed while the evaluation is running.
+    window.root.protocol("WM_DELETE_WINDOW", lambda: None)
+
+    threading.Thread(target=worker, daemon=True).start()
+    window.root.after(100, poll)
+    window.run()
+
+    kind, value = outcome[0]
+    if kind == "error":
+        raise value
+    return value
+
+
+def show_error(message: str) -> None:
+    """Simple error window (also used when something unexpected fails)."""
+
+    window = _Window("Es ist ein Fehler aufgetreten")
+
+    tk.Label(
+        window.body,
+        text=message,
+        foreground=theme.TEXT,
+        background=theme.CARD,
+        font=(window.family, 10),
+        wraplength=460,
+        justify="left",
+    ).pack(anchor="w")
+
+    window.add_button("Schließen", window.close, primary=True)
+    window.root.bind("<Return>", lambda _e: window.close())
     window.run()
