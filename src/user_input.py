@@ -1,12 +1,22 @@
 """All dialog windows shown to the user (texts are German)."""
 
 import math
+import os
+import subprocess
+import sys
+import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
-from tkinter import StringVar, Tk, messagebox, ttk
+from tkinter import font as tkfont
+from tkinter import ttk
 from tkinter.filedialog import askdirectory, askopenfilename
 
+from src import theme
 from src.config import DEFAULTS, TestParameters
+
+
+APP_TITLE = "Auswertung 18651 / 18653"
+TOTAL_STEPS = 5
 
 
 # ============================================================
@@ -41,84 +51,287 @@ def format_decimal(value: float) -> str:
 
 
 # ============================================================
-# Helpers
+# Look and feel
 # ============================================================
 
-def _new_root(title: str) -> Tk:
-    """Create a small, centred window that appears in front."""
+def enable_high_dpi() -> None:
+    """Sharp (not blurry) windows on Windows high-resolution screens."""
 
-    root = Tk()
-    root.title(title)
-    root.resizable(False, False)
-    root.attributes("-topmost", True)
-    root.after(300, lambda: root.attributes("-topmost", False))
-    return root
+    if sys.platform != "win32":
+        return
 
+    try:
+        import ctypes
 
-def _center(root: Tk) -> None:
-    root.update_idletasks()
-    width = root.winfo_width()
-    height = root.winfo_height()
-    x = (root.winfo_screenwidth() - width) // 2
-    y = (root.winfo_screenheight() - height) // 3
-    root.geometry(f"+{x}+{y}")
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:  # noqa: BLE001 - purely cosmetic
+        pass
 
 
-def _hidden_root() -> Tk:
-    """Invisible root window for standard dialogs."""
+def _font_family(root: tk.Tk) -> str:
+    families = set(tkfont.families(root))
+    for family in ("Segoe UI", "Helvetica Neue", "Inter", "DejaVu Sans"):
+        if family in families:
+            return family
+    return tkfont.nametofont("TkDefaultFont").actual("family")
 
-    root = Tk()
+
+def _apply_style(root: tk.Tk) -> str:
+    """Configure a flat, modern ttk style. Returns the font family."""
+
+    family = _font_family(root)
+
+    for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont"):
+        tkfont.nametofont(name).configure(family=family, size=10)
+
+    root.configure(background=theme.BACKGROUND)
+
+    style = ttk.Style(root)
+    style.theme_use("clam")
+
+    style.configure(
+        ".",
+        background=theme.BACKGROUND,
+        foreground=theme.TEXT,
+        font=(family, 10),
+    )
+
+    style.configure("Header.TFrame", background=theme.ACCENT)
+    style.configure(
+        "HeaderTitle.TLabel",
+        background=theme.ACCENT,
+        foreground="white",
+        font=(family, 15, "bold"),
+    )
+    style.configure(
+        "HeaderStep.TLabel",
+        background=theme.ACCENT,
+        foreground="#CFE3F1",
+        font=(family, 9),
+    )
+
+    style.configure("Card.TFrame", background=theme.CARD)
+    style.configure("Card.TLabel", background=theme.CARD)
+    style.configure(
+        "CardBold.TLabel",
+        background=theme.CARD,
+        font=(family, 10, "bold"),
+    )
+    style.configure(
+        "Muted.TLabel",
+        background=theme.CARD,
+        foreground=theme.MUTED,
+        font=(family, 9),
+    )
+    style.configure(
+        "Error.TLabel",
+        background=theme.CARD,
+        foreground=theme.NOT_OK,
+    )
+    style.configure("Footer.TFrame", background=theme.BACKGROUND)
+
+    style.configure(
+        "Primary.TButton",
+        background=theme.ACCENT,
+        foreground="white",
+        bordercolor=theme.ACCENT,
+        lightcolor=theme.ACCENT,
+        darkcolor=theme.ACCENT,
+        focuscolor=theme.ACCENT,
+        padding=(18, 7),
+        font=(family, 10, "bold"),
+    )
+    style.map(
+        "Primary.TButton",
+        background=[("active", theme.ACCENT_HOVER)],
+        lightcolor=[("active", theme.ACCENT_HOVER)],
+        darkcolor=[("active", theme.ACCENT_HOVER)],
+    )
+
+    style.configure(
+        "Secondary.TButton",
+        background=theme.CARD,
+        foreground=theme.TEXT,
+        bordercolor=theme.BORDER,
+        lightcolor=theme.CARD,
+        darkcolor=theme.CARD,
+        focuscolor=theme.CARD,
+        padding=(18, 7),
+    )
+    style.map(
+        "Secondary.TButton",
+        background=[("active", theme.ACCENT_LIGHT)],
+        bordercolor=[("active", theme.ACCENT)],
+    )
+
+    for name, border in (("TEntry", theme.BORDER), ("Invalid.TEntry", theme.NOT_OK)):
+        style.configure(
+            name,
+            fieldbackground="white",
+            bordercolor=border,
+            lightcolor=border,
+            darkcolor=border,
+            padding=(8, 5),
+        )
+        style.map(
+            name,
+            bordercolor=[("focus", theme.ACCENT if name == "TEntry" else border)],
+            lightcolor=[("focus", theme.ACCENT if name == "TEntry" else border)],
+        )
+
+    return family
+
+
+class _Window:
+    """
+    Window skeleton: coloured header with title and step,
+    white content area, button bar at the bottom.
+    """
+
+    def __init__(self, title: str, step: int | None = None) -> None:
+
+        self.root = tk.Tk()
+        self.root.title(APP_TITLE)
+        self.root.resizable(False, False)
+        self.family = _apply_style(self.root)
+
+        self.root.attributes("-topmost", True)
+        self.root.after(400, lambda: self.root.attributes("-topmost", False))
+
+        header = ttk.Frame(self.root, style="Header.TFrame", padding=(24, 16))
+        header.pack(fill="x")
+
+        if step is not None:
+            ttk.Label(
+                header,
+                text=f"SCHRITT {step} VON {TOTAL_STEPS}",
+                style="HeaderStep.TLabel",
+            ).pack(anchor="w")
+
+        ttk.Label(header, text=title, style="HeaderTitle.TLabel").pack(anchor="w")
+
+        self.body = ttk.Frame(self.root, style="Card.TFrame", padding=(24, 20))
+        self.body.pack(fill="both", expand=True)
+
+        tk.Frame(self.root, height=1, background=theme.BORDER).pack(fill="x")
+
+        self.footer = ttk.Frame(self.root, style="Footer.TFrame", padding=(24, 12))
+        self.footer.pack(fill="x")
+
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def add_button(self, text: str, command, primary: bool = False) -> ttk.Button:
+        button = ttk.Button(
+            self.footer,
+            text=text,
+            command=command,
+            style="Primary.TButton" if primary else "Secondary.TButton",
+            cursor="hand2",
+        )
+        button.pack(side="right", padx=(8, 0))
+        return button
+
+    def close(self) -> None:
+        self.root.destroy()
+
+    def run(self) -> None:
+        self.root.update_idletasks()
+        width = max(self.root.winfo_reqwidth(), 460)
+        height = self.root.winfo_reqheight()
+        x = (self.root.winfo_screenwidth() - width) // 2
+        y = (self.root.winfo_screenheight() - height) // 3
+        self.root.geometry(f"{width}x{height}+{x}+{y}")
+        self.root.mainloop()
+
+
+def _hidden_root() -> tk.Tk:
+    """Invisible root window for the system file dialogs."""
+
+    root = tk.Tk()
     root.withdraw()
     root.attributes("-topmost", True)
     return root
 
 
 # ============================================================
-# Mode selection
+# Step 1: mode selection
 # ============================================================
 
 def select_mode() -> str:
-    """Let the user choose between the test modes 18651 and 18653."""
+    """Let the user choose between the test modes (cards)."""
 
-    root = _new_root("Prüfmodus wählen")
+    window = _Window("Welche Prüfung soll ausgewertet werden?", step=1)
     chosen: list[str] = []
-
-    frame = ttk.Frame(root, padding=16)
-    frame.grid()
-
-    ttk.Label(
-        frame,
-        text="Welche Auswertung soll durchgeführt werden?",
-        font=("TkDefaultFont", 11, "bold"),
-    ).grid(row=0, column=0, columnspan=len(DEFAULTS), pady=(0, 12))
 
     def choose(mode: str) -> None:
         chosen.append(mode)
-        root.destroy()
+        window.close()
+
+    cards = ttk.Frame(window.body, style="Card.TFrame")
+    cards.pack(anchor="center")
 
     for column, (mode, params) in enumerate(DEFAULTS.items()):
 
-        ttk.Button(
-            frame,
-            text=mode,
-            width=16,
-            command=lambda m=mode: choose(m),
-        ).grid(row=1, column=column, padx=8, ipady=6)
-
-        description = (
-            f"F1 = {format_decimal(params.target_force)} N\n"
-            f"L1 − L2 = {format_decimal(params.height_difference)} mm"
+        card = tk.Frame(
+            cards,
+            background=theme.CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER,
+            cursor="hand2",
+            padx=26,
+            pady=16,
         )
+        card.grid(row=0, column=column, padx=(0 if column == 0 else 12, 0), sticky="nsew")
 
-        ttk.Label(
-            frame,
-            text=description,
-            justify="center",
-        ).grid(row=2, column=column, padx=8, pady=(6, 0))
+        labels = [
+            tk.Label(
+                card,
+                text=mode,
+                font=(window.family, 20, "bold"),
+                foreground=theme.ACCENT,
+                background=theme.CARD,
+            ),
+            tk.Label(
+                card,
+                text=(
+                    f"F1 = {format_decimal(params.target_force)} N\n"
+                    f"L1 − L2 = {format_decimal(params.height_difference)} mm"
+                ),
+                font=(window.family, 10),
+                foreground=theme.MUTED,
+                background=theme.CARD,
+                justify="center",
+            ),
+            tk.Label(
+                card,
+                text=f"Taste {column + 1}",
+                font=(window.family, 8),
+                foreground=theme.MUTED,
+                background=theme.CARD,
+            ),
+        ]
 
-    root.protocol("WM_DELETE_WINDOW", root.destroy)
-    _center(root)
-    root.mainloop()
+        for label in labels:
+            label.pack()
+
+        def set_hover(active: bool, card=card, labels=labels) -> None:
+            background = theme.ACCENT_LIGHT if active else theme.CARD
+            card.configure(
+                background=background,
+                highlightbackground=theme.ACCENT if active else theme.BORDER,
+            )
+            for label in labels:
+                label.configure(background=background)
+
+        for widget in (card, *labels):
+            widget.bind("<Button-1>", lambda _e, m=mode: choose(m))
+            widget.bind("<Enter>", lambda _e, h=set_hover: h(True))
+            widget.bind("<Leave>", lambda _e, h=set_hover: h(False))
+
+        window.root.bind(str(column + 1), lambda _e, m=mode: choose(m))
+
+    window.add_button("Abbrechen", window.close)
+    window.run()
 
     if not chosen:
         raise SystemExit("Kein Prüfmodus ausgewählt.")
@@ -132,111 +345,106 @@ def select_mode() -> str:
 
 def _ask_values(
     title: str,
+    step: int,
     intro: str,
-    fields: list[tuple[str, str, float, bool]],
+    fields: list[tuple[str, str, str, float, bool]],
 ) -> dict[str, float]:
     """
     Show a form with pre-filled numeric fields.
 
-    fields: (key, label, initial value, must_be_positive)
+    fields: (key, label, unit, initial value, must_be_positive)
             must_be_positive=False still forbids negative values.
 
-    Returns a dict key -> value. Closing the window ends the program.
+    Returns a dict key -> value. Cancelling ends the program.
     """
 
-    root = _new_root(title)
+    window = _Window(title, step=step)
     result: dict[str, float] = {}
 
-    frame = ttk.Frame(root, padding=16)
-    frame.grid()
-
     ttk.Label(
-        frame,
+        window.body,
         text=intro,
+        style="Muted.TLabel",
         wraplength=420,
         justify="left",
-    ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+    ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 14))
 
-    variables: dict[str, tuple[str, StringVar, bool]] = {}
-    first_entry = None
+    entries: dict[str, tuple[str, tk.StringVar, bool, ttk.Entry]] = {}
 
-    for row, (key, label, initial, positive) in enumerate(fields, start=1):
+    for row, (key, label, unit, initial, positive) in enumerate(fields, start=1):
 
-        ttk.Label(frame, text=label).grid(
-            row=row, column=0, sticky="w", pady=3
+        ttk.Label(window.body, text=label, style="Card.TLabel").grid(
+            row=row, column=0, sticky="w", pady=4
         )
 
-        variable = StringVar(value=format_decimal(initial))
+        variable = tk.StringVar(value=format_decimal(initial))
 
         entry = ttk.Entry(
-            frame,
+            window.body,
             textvariable=variable,
-            width=12,
+            width=10,
             justify="right",
+            font=(window.family, 11),
         )
-        entry.grid(row=row, column=1, sticky="e", padx=(12, 0), pady=3)
+        entry.grid(row=row, column=1, sticky="e", padx=(24, 6), pady=4)
 
-        if first_entry is None:
-            first_entry = entry
+        ttk.Label(window.body, text=unit, style="Muted.TLabel", width=3).grid(
+            row=row, column=2, sticky="w"
+        )
 
-        variables[key] = (label, variable, positive)
+        entries[key] = (label, variable, positive, entry)
 
-    ttk.Label(
-        frame,
-        text="Dezimaltrennzeichen: Komma oder Punkt (z. B. 5,59 oder 5.59)",
-        foreground="#666666",
-    ).grid(row=len(fields) + 1, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    hint = ttk.Label(
+        window.body,
+        text="Komma oder Punkt möglich, z. B. 5,59 oder 5.59",
+        style="Muted.TLabel",
+    )
+    hint.grid(row=len(fields) + 1, column=0, columnspan=3, sticky="w", pady=(12, 0))
+
+    error_label = ttk.Label(window.body, text="", style="Error.TLabel")
+    error_label.grid(row=len(fields) + 2, column=0, columnspan=3, sticky="w")
+
+    def show_error(entry: ttk.Entry, message: str) -> None:
+        entry.configure(style="Invalid.TEntry")
+        entry.focus_set()
+        entry.select_range(0, "end")
+        error_label.configure(text=message)
 
     def on_ok(_event=None) -> None:
 
         values: dict[str, float] = {}
 
-        for key, (label, variable, positive) in variables.items():
+        for _label, _variable, _positive, entry in entries.values():
+            entry.configure(style="TEntry")
+
+        for key, (label, variable, positive, entry) in entries.items():
 
             try:
                 value = parse_decimal(variable.get())
             except ValueError:
-                messagebox.showerror(
-                    "Ungültige Eingabe",
-                    f"„{variable.get()}“ ist keine gültige Zahl für:\n"
-                    f"{label}\n\nBeispiele: 350 oder 5,59",
-                    parent=root,
-                )
+                show_error(entry, f"„{variable.get()}“ ist keine gültige Zahl ({label}).")
                 return
 
             if value < 0 or (positive and value == 0):
-                messagebox.showerror(
-                    "Ungültige Eingabe",
-                    f"Der Wert für „{label}“ muss "
-                    f"{'größer als 0' if positive else 'mindestens 0'} sein.",
-                    parent=root,
-                )
+                limit = "größer als 0" if positive else "mindestens 0"
+                show_error(entry, f"{label} muss {limit} sein.")
                 return
 
             values[key] = value
 
         result.update(values)
-        root.destroy()
+        window.close()
 
-    buttons = ttk.Frame(frame)
-    buttons.grid(row=len(fields) + 2, column=0, columnspan=2, pady=(14, 0))
+    window.add_button("Weiter", on_ok, primary=True)
+    window.add_button("Abbrechen", window.close)
+    window.root.bind("<Return>", on_ok)
+    window.root.bind("<Escape>", lambda _e: window.close())
 
-    ttk.Button(buttons, text="Übernehmen", command=on_ok).grid(
-        row=0, column=0, padx=4
-    )
-    ttk.Button(buttons, text="Abbrechen", command=root.destroy).grid(
-        row=0, column=1, padx=4
-    )
+    first_entry = next(iter(entries.values()))[3]
+    first_entry.focus_force()
+    first_entry.select_range(0, "end")
 
-    root.bind("<Return>", on_ok)
-    root.protocol("WM_DELETE_WINDOW", root.destroy)
-    _center(root)
-
-    if first_entry is not None:
-        first_entry.focus_force()
-        first_entry.select_range(0, "end")
-
-    root.mainloop()
+    window.run()
 
     if not result:
         raise SystemExit("Eingabe abgebrochen.")
@@ -245,23 +453,25 @@ def _ask_values(
 
 
 # ============================================================
-# Test parameters
+# Step 2 + 3: test values and acceptance limits
 # ============================================================
 
 def ask_test_values(params: TestParameters) -> TestParameters:
     """Ask for the test force F1 and the height difference L1 − L2."""
 
     values = _ask_values(
-        title=f"Prüfwerte – Modus {params.mode}",
+        title=f"Prüfwerte · Modus {params.mode}",
+        step=2,
         intro=(
-            f"Prüfwerte für Modus {params.mode}.\n"
-            "Die Standardwerte sind bereits eingetragen."
+            "Die Standardwerte sind bereits eingetragen. "
+            "Mit „Weiter“ (oder Enter) übernehmen."
         ),
         fields=[
-            ("target_force", "Prüfkraft F1 [N]", params.target_force, True),
+            ("target_force", "Prüfkraft F1", "N", params.target_force, True),
             (
                 "height_difference",
-                "Wegdifferenz L1 − L2 [mm]",
+                "Wegdifferenz L1 − L2",
+                "mm",
                 params.height_difference,
                 True,
             ),
@@ -271,50 +481,74 @@ def ask_test_values(params: TestParameters) -> TestParameters:
     return replace(params, **values)
 
 
-def _limits_text(params: TestParameters) -> str:
-    return (
-        f"L1 = {format_decimal(params.l1_nominal)} "
-        f"± {format_decimal(params.l1_tolerance)} mm\n"
-        f"F2 = {format_decimal(params.f2_nominal)} "
-        f"± {format_decimal(params.f2_tolerance)} N"
-    )
-
-
 def ask_acceptance_limits(params: TestParameters) -> TestParameters:
     """
     Show the current acceptance limits and let the user decide
     whether to keep them or adjust them.
     """
 
-    root = _hidden_root()
+    window = _Window(f"Prüfgrenzen · Modus {params.mode}", step=3)
+    decision: list[str] = []
 
-    adjust = messagebox.askyesno(
-        f"Prüfgrenzen – Modus {params.mode}",
-        f"Aktuelle Prüfgrenzen für Modus {params.mode}:\n\n"
-        f"{_limits_text(params)}\n\n"
-        "Möchten Sie diese Werte anpassen?\n\n"
-        "Ja = Werte anpassen\n"
-        "Nein = mit diesen Werten fortfahren",
-        parent=root,
-    )
+    ttk.Label(
+        window.body,
+        text="Eine Probe ist i. O., wenn beide Werte innerhalb der Grenzen liegen:",
+        style="Muted.TLabel",
+    ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 12))
 
-    root.destroy()
+    limits = [
+        ("L1", params.l1_nominal, params.l1_tolerance, "mm"),
+        ("F2", params.f2_nominal, params.f2_tolerance, "N"),
+    ]
 
-    if not adjust:
+    for row, (name, nominal, tolerance, unit) in enumerate(limits, start=1):
+
+        ttk.Label(window.body, text=name, style="CardBold.TLabel").grid(
+            row=row, column=0, sticky="w", pady=3
+        )
+        ttk.Label(
+            window.body,
+            text=f"{format_decimal(nominal)} ± {format_decimal(tolerance)} {unit}",
+            style="Card.TLabel",
+            font=(window.family, 12),
+        ).grid(row=row, column=1, sticky="w", padx=(24, 0), pady=3)
+        ttk.Label(
+            window.body,
+            text=(
+                f"({format_decimal(nominal - tolerance)} … "
+                f"{format_decimal(nominal + tolerance)} {unit})"
+            ),
+            style="Muted.TLabel",
+        ).grid(row=row, column=2, sticky="w", padx=(16, 0), pady=3)
+
+    def decide(choice: str) -> None:
+        decision.append(choice)
+        window.close()
+
+    window.add_button("Weiter", lambda: decide("keep"), primary=True)
+    window.add_button("Grenzen anpassen", lambda: decide("adjust"))
+    window.root.bind("<Return>", lambda _e: decide("keep"))
+    window.run()
+
+    if not decision:
+        raise SystemExit("Abgebrochen.")
+
+    if decision[0] == "keep":
         return params
 
     values = _ask_values(
-        title=f"Prüfgrenzen – Modus {params.mode}",
+        title=f"Prüfgrenzen anpassen · Modus {params.mode}",
+        step=3,
         intro=(
-            f"Prüfgrenzen für Modus {params.mode} anpassen.\n"
-            "Ein Wert gilt als i. O., wenn er innerhalb "
-            "Sollwert ± Toleranz liegt (Grenzen eingeschlossen)."
+            "Ein Wert ist i. O., wenn er innerhalb Sollwert ± Toleranz "
+            "liegt (Grenzen eingeschlossen). Die Änderung gilt nur für "
+            "diesen Durchlauf."
         ),
         fields=[
-            ("l1_nominal", "L1 Sollwert [mm]", params.l1_nominal, True),
-            ("l1_tolerance", "L1 Toleranz ± [mm]", params.l1_tolerance, False),
-            ("f2_nominal", "F2 Sollwert [N]", params.f2_nominal, True),
-            ("f2_tolerance", "F2 Toleranz ± [N]", params.f2_tolerance, False),
+            ("l1_nominal", "L1 Sollwert", "mm", params.l1_nominal, True),
+            ("l1_tolerance", "L1 Toleranz ±", "mm", params.l1_tolerance, False),
+            ("f2_nominal", "F2 Sollwert", "N", params.f2_nominal, True),
+            ("f2_tolerance", "F2 Toleranz ±", "N", params.f2_tolerance, False),
         ],
     )
 
@@ -322,7 +556,7 @@ def ask_acceptance_limits(params: TestParameters) -> TestParameters:
 
 
 # ============================================================
-# File and folder selection
+# Step 4 + 5: file and folder selection (system dialogs)
 # ============================================================
 
 def select_excel_file() -> Path:
@@ -331,7 +565,7 @@ def select_excel_file() -> Path:
     root = _hidden_root()
 
     file_path = askopenfilename(
-        title="Messdatei auswählen",
+        title=f"Schritt 4 von {TOTAL_STEPS} – Messdatei auswählen",
         filetypes=[("Excel-Dateien", "*.xlsx")],
         parent=root,
     )
@@ -350,7 +584,10 @@ def select_export_folder() -> Path:
     root = _hidden_root()
 
     folder_path = askdirectory(
-        title="Wohin sollen die Diagramme und Ergebnisse gespeichert werden?",
+        title=(
+            f"Schritt 5 von {TOTAL_STEPS} – Wohin sollen Diagramme, "
+            "Berichte und Ergebnisse gespeichert werden?"
+        ),
         parent=root,
     )
 
@@ -360,3 +597,85 @@ def select_export_folder() -> Path:
         raise SystemExit("Kein Exportordner ausgewählt.")
 
     return Path(folder_path)
+
+
+# ============================================================
+# Final summary
+# ============================================================
+
+def _open_folder(folder: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(folder)  # noqa: S606 - opens Explorer
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
+def show_summary(
+    export_folder: Path,
+    total: int,
+    passed: int,
+    created: list[Path],
+    problems: list[str],
+) -> None:
+    """Show the result counts and created files after the evaluation."""
+
+    window = _Window("Auswertung abgeschlossen")
+
+    counts = ttk.Frame(window.body, style="Card.TFrame")
+    counts.pack(fill="x", pady=(0, 16))
+
+    for column, (number, text, colour, background) in enumerate(
+        [
+            (total, "Proben", theme.ACCENT, theme.ACCENT_LIGHT),
+            (passed, "i. O.", theme.OK, theme.OK_LIGHT),
+            (total - passed, "n. i. O.", theme.NOT_OK, theme.NOT_OK_LIGHT),
+        ]
+    ):
+        tile = tk.Frame(counts, background=background, padx=22, pady=10)
+        tile.grid(row=0, column=column, padx=(0 if column == 0 else 10, 0), sticky="nsew")
+        counts.columnconfigure(column, weight=1)
+
+        tk.Label(
+            tile,
+            text=str(number),
+            font=(window.family, 22, "bold"),
+            foreground=colour,
+            background=background,
+        ).pack()
+        tk.Label(
+            tile,
+            text=text,
+            font=(window.family, 9),
+            foreground=colour,
+            background=background,
+        ).pack()
+
+    ttk.Label(window.body, text="Erstellt:", style="CardBold.TLabel").pack(anchor="w")
+
+    for path in created:
+        ttk.Label(
+            window.body,
+            text=f"•  {path.name}{'/' if path.is_dir() else ''}",
+            style="Card.TLabel",
+        ).pack(anchor="w")
+
+    for problem in problems:
+        ttk.Label(
+            window.body,
+            text=f"⚠  {problem}",
+            style="Error.TLabel",
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(8, 0))
+
+    def open_and_close() -> None:
+        _open_folder(export_folder)
+        window.close()
+
+    window.add_button("Ordner öffnen", open_and_close, primary=True)
+    window.add_button("Schließen", window.close)
+    window.root.bind("<Return>", lambda _e: open_and_close())
+    window.root.bind("<Escape>", lambda _e: window.close())
+    window.run()

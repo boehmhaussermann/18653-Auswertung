@@ -8,6 +8,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
+from src import theme  # noqa: E402
+
 
 # Texts and number format per plot language.
 #   "de": internal plots (German, decimal comma)
@@ -48,44 +50,43 @@ def plot_folder(export_folder: Path, language: str) -> Path:
     return folder
 
 
-def plot_last_cycle(
+def draw_cycle(
+    ax,
     title: str,
     mean_curve: pd.DataFrame,
-    output_folder: Path,
     mode: str,
     l1_point: tuple[float, float] | None = None,
     l2_point: tuple[float, float] | None = None,
     language: str = "de",
-) -> Path:
+) -> None:
     """
-    Save loading, unloading and mean force curve of the last cycle
-    as a PNG in output_folder. If given, L1/F1 and L2/F2 are marked.
+    Draw loading, unloading and mean force curve of the last cycle
+    into the given axes. If given, L1/F1 and L2/F2 are marked.
+    Used for the PNG files and the PDF reports.
     """
 
     texts = LANGUAGES[language]
 
-    plt.figure(figsize=(12, 6))
-
-    plt.plot(
+    ax.plot(
         mean_curve["distance"],
         mean_curve["first_half_force"],
-        color="#2F5597",
+        color=theme.LOADING,
         linewidth=1.25,
         label=texts["loading"],
     )
 
-    plt.plot(
+    ax.plot(
         mean_curve["distance"],
         mean_curve["second_half_force"],
-        color="#548235",
+        color=theme.UNLOADING,
         linewidth=1.00,
         label=texts["unloading"],
     )
 
-    plt.plot(
+    ax.plot(
         mean_curve["distance"],
         mean_curve["mean_force"],
-        color="#C00000",
+        color=theme.MEAN,
         linewidth=1.50,
         label=texts["mean"],
     )
@@ -98,11 +99,11 @@ def plot_last_cycle(
         distance, force = point
         force_name = "F1" if name == "L1" else "F2"
 
-        plt.plot(distance, force, "o", color="black", markersize=6)
+        ax.plot(distance, force, "o", color="black", markersize=6)
 
         label = f"{name} = {distance:.3f} mm\n{force_name} = {force:.1f} N"
 
-        plt.annotate(
+        ax.annotate(
             label.replace(".", texts["decimal"]),
             xy=(distance, force),
             xytext=(10, 10),
@@ -110,30 +111,44 @@ def plot_last_cycle(
             fontsize=9,
         )
 
-    file_stem = title.replace(" ", "_")
-
     if texts["mode"]:
         title = f"{title} ({texts['mode']} {mode})"
 
-    plt.title(
-        title,
-        fontsize=14,
-        fontweight="bold",
-    )
+    ax.set_title(title, fontsize=14, fontweight="bold", color=theme.TEXT)
+    ax.set_xlabel(texts["x_label"], fontsize=11)
+    ax.set_ylabel(texts["y_label"], fontsize=11)
 
-    plt.xlabel(texts["x_label"], fontsize=11)
-    plt.ylabel(texts["y_label"], fontsize=11)
+    ax.grid(True, color=theme.GRID, linewidth=0.7, alpha=0.8)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(frameon=False)
 
-    plt.grid(True, color="#D9DEE3", linewidth=0.7, alpha=0.8)
-    plt.legend(frameon=False)
-    plt.tight_layout()
+
+def plot_last_cycle(
+    title: str,
+    mean_curve: pd.DataFrame,
+    output_folder: Path,
+    mode: str,
+    l1_point: tuple[float, float] | None = None,
+    l2_point: tuple[float, float] | None = None,
+    language: str = "de",
+) -> Path:
+    """Save the cycle plot as a PNG in output_folder."""
+
+    texts = LANGUAGES[language]
+
+    fig, ax = plt.subplots(figsize=(12, 6))
+    draw_cycle(ax, title, mean_curve, mode, l1_point, l2_point, language)
+    fig.tight_layout()
+
+    file_stem = title.replace(" ", "_")
 
     output_file = (
         output_folder / f"{file_stem}_{texts['file_suffix']}_{mode}.png"
     )
 
-    plt.savefig(output_file, dpi=300, bbox_inches="tight")
-    plt.close()
+    fig.savefig(output_file, dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
     print(f"{texts['saved']}: {output_file}")
 

@@ -170,19 +170,26 @@ dort muss ggf. Tkinter zusätzlich installiert werden (z. B. `python3-tk`).
 Nach dem Start (Doppelklick auf `start.bat`) erscheinen nacheinander folgende
 Fenster. Im schwarzen Konsolenfenster laufen parallel Informationen mit.
 
-1. **Prüfmodus wählen:** Knopf **18651** oder **18653** anklicken.
+Oben in jedem Fenster steht, bei welchem der fünf Schritte Sie sind.
+
+1. **Prüfmodus wählen:** Karte **18651** oder **18653** anklicken
+   (oder Taste **1** bzw. **2** drücken).
 2. **Prüfwerte:** Prüfkraft F1 und Wegdifferenz L1 − L2 sind mit den
    Standardwerten des Modus vorausgefüllt. Normalerweise einfach
-   **„Übernehmen“** klicken (oder Enter drücken). Bei Bedarf Werte ändern.
+   **„Weiter“** klicken (oder Enter drücken). Bei Bedarf Werte ändern.
+   Ungültige Eingaben werden rot markiert und direkt im Fenster erklärt.
 3. **Prüfgrenzen:** Das Programm zeigt die aktuellen Grenzen für L1 und F2.
-   - **Nein** = mit diesen Grenzen weitermachen (Normalfall)
-   - **Ja** = es öffnet sich ein Fenster, in dem Sollwerte und Toleranzen
-     geändert werden können.
+   - **Weiter** = mit diesen Grenzen weitermachen (Normalfall)
+   - **Grenzen anpassen** = es öffnet sich ein Fenster, in dem Sollwerte
+     und Toleranzen geändert werden können.
 4. **Messdatei auswählen** (`.xlsx`).
-5. **Exportordner auswählen:** Dorthin werden Diagramme und Ergebnistabelle
-   gespeichert.
-6. Die Auswertung läuft. Am Ende steht im Konsolenfenster eine
-   Ergebnisübersicht. Mit einer beliebigen Taste schließt sich das Fenster.
+5. **Exportordner auswählen:** Dorthin werden Berichte, Diagramme und
+   Ergebnistabelle gespeichert.
+6. Die Auswertung läuft (einige Sekunden bis wenige Minuten, je nach Anzahl
+   der Proben). Danach erscheint das Fenster **„Auswertung abgeschlossen“**
+   mit der Anzahl der Proben, i. O. und n. i. O. sowie den erstellten
+   Dateien. **„Ordner öffnen“** zeigt den Exportordner im Explorer.
+   Im Konsolenfenster steht zusätzlich die komplette Ergebnistabelle.
 
 Geänderte Werte gelten nur für diesen einen Durchlauf. Beim nächsten Start
 sind wieder die Standardwerte eingetragen.
@@ -194,6 +201,16 @@ zu speichern.
 
 Im gewählten Exportordner entstehen:
 
+- **`Bericht_<Modus>.pdf`** – Prüfbericht auf Deutsch (intern):
+  - Seite 1: Datum, Messdatei, Prüfparameter und -grenzen, Anzahl
+    Proben / i. O. / n. i. O., kurze Beschreibung der Auswertungsmethode
+    und die **Ergebnistabelle** (i. O. grün, n. i. O. rot). Bei vielen
+    Proben wird die Tabelle auf den folgenden Seiten fortgesetzt.
+  - Bemerkungen zu Proben, die nicht auswertbar waren.
+  - Danach eine Seite pro Probe mit Diagramm und Ergebniszeile.
+- **`Report_<Modus>.pdf`** – derselbe Bericht auf Englisch **für Kunden**:
+  Proben heißen „Sample 1, 2, …“, Bewertung „Pass“/„Fail“, Dezimalpunkt.
+  Interne Blatt- und Dateinamen erscheinen darin nicht.
 - **`Ergebnisübersicht_<Modus>.csv`**: eine Zeile pro Tabellenblatt.
   Öffnet sich per Doppelklick in Excel (Trennzeichen Semikolon,
   Dezimalkomma).
@@ -213,9 +230,10 @@ Im gewählten Exportordner entstehen:
   | Ergebnis        | i. O. nur wenn beide Prüfungen i. O.                   |
   | Bemerkung       | Grund, falls eine Probe nicht auswertbar war           |
 
-  **Achtung:** Eine bereits vorhandene Datei mit gleichem Namen wird
-  überschrieben. Ist sie gerade in Excel geöffnet, kann sie nicht gespeichert
-  werden; vorher in Excel schließen.
+  **Achtung:** Vorhandene Dateien mit gleichem Namen (CSV, Berichte,
+  Diagramme) werden überschrieben. Ist eine Datei gerade geöffnet (Excel,
+  PDF-Viewer), kann sie nicht gespeichert werden; das Programm meldet das
+  im Abschlussfenster. Datei schließen und erneut auswerten.
 
 - Unterordner **`Diagramme_DE`**: ein Diagramm pro Probe auf Deutsch
   (`<Blattname>_Auswertung_<Modus>.png`) für den internen Gebrauch.
@@ -228,7 +246,8 @@ Im gewählten Exportordner entstehen:
 
   Beide Diagramme zeigen Belastungs-, Entlastungs- und Mittelwertkurve;
   L1/F1 und L2/F2 sind als Punkte markiert. Die i. O./n. i. O.-Bewertung
-  steht **nicht** im Diagramm, nur in der CSV-Datei.
+  steht **nicht** in den PNG-Diagrammen, sondern in der CSV-Datei und in
+  den PDF-Berichten.
 
   Übersprungene Blätter (z. B. Infoblätter) erhalten keine Sample-Nummer.
 
@@ -256,9 +275,11 @@ start.bat               Start per Doppelklick (richtet .venv beim 1. Start ein)
 requirements.txt        benötigte Python-Pakete
 src/config.py           Prüfmodi und Standardwerte  ← hier Standardwerte ändern
 src/user_input.py       alle Dialogfenster (Tkinter), Zahleneingabe mit Komma
+src/theme.py            Farben für Fenster, Diagramme und Berichte
 src/excel_reader.py     Einlesen der Excel-Blätter
 src/cycle_detector.py   Zyklussuche, Mittelwertkurve, L1/L2, Fmax/Fmin, Prüfung
 src/exporter.py         Diagramme DE/EN (matplotlib); Texte in LANGUAGES
+src/report.py           PDF-Berichte DE/EN; Texte in TEXTS
 ```
 
 - Einen weiteren Prüfmodus anlegen: in `src/config.py` einen Eintrag zu
