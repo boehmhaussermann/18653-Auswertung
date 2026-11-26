@@ -1,199 +1,249 @@
+"""
+Evaluation of force-distance measurements (modes 18651 and 18653).
+
+Start this file (or start.bat on Windows) and follow the dialogs.
+"""
+
+from pathlib import Path
+
 import pandas as pd
 
+from src.config import DEFAULTS, TestParameters
 from src.cycle_detector import (
     calculate_force_range,
     calculate_l1_l2,
     calculate_mean_force_curve,
-    find_cycle_starts,
     get_last_cycle,
+    is_within_tolerance,
 )
-
-
-
 from src.excel_reader import load_workbook
-
+from src.exporter import plot_last_cycle
 from src.user_input import (
+    ask_acceptance_limits,
+    ask_test_values,
+    format_decimal,
     select_excel_file,
     select_export_folder,
-)
-
-from src.exporter import (
-    plot_last_cycle,
+    select_mode,
 )
 
 
+OK = "i. O."
+NOT_OK = "n. i. O."
 
 
-def main() -> None:
-    """Run the 18653 measurement evaluation."""
-
-    print("=== 18653 Auswertung ===\n")
-
-    # Select input and export file
-    excel_file = select_excel_file()
-
-    export_folder = select_export_folder()
+def _verdict(passed: bool) -> str:
+    return OK if passed else NOT_OK
 
 
+def evaluate_sheet(
+    sheet_name: str,
+    data: pd.DataFrame,
+    params: TestParameters,
+    export_folder: Path,
+) -> dict:
+    """Evaluate one worksheet and return one row of the result table."""
+
+    row: dict = {"Blatt": sheet_name}
+
+    print(f"\n--- {sheet_name} ---")
+    print(f"Messpunkte: {len(data)}")
+
+    # Last cycle and mean curve of loading/unloading
+    try:
+        last_cycle = get_last_cycle(data, threshold=params.cycle_threshold)
+        mean_curve = calculate_mean_force_curve(last_cycle)
+    except ValueError as error:
+        print(f"Auswertung nicht möglich: {error}")
+        row["Ergebnis"] = NOT_OK
+        row["Bemerkung"] = str(error)
+        return row
+
+    print(f"Messpunkte letzter Zyklus: {len(last_cycle)}")
+
+    # L1/F1, L2/F2, Fmax/Fmin and acceptance check
+    l1_point = None
+    l2_point = None
+
+    try:
+        L1, F1, L2, F2 = calculate_l1_l2(
+            mean_curve,
+            target_force=params.target_force,
+            height_difference=params.height_difference,
+        )
+
+        Fmax, Fmin, force_span = calculate_force_range(last_cycle, L1, L2)
+
+        l1_ok = is_within_tolerance(L1, params.l1_nominal, params.l1_tolerance)
+        f2_ok = is_within_tolerance(F2, params.f2_nominal, params.f2_tolerance)
+
+        row.update(
+            {
+                "L1 [mm]": L1,
+                "F1 [N]": F1,
+                "L2 [mm]": L2,
+                "F2 [N]": F2,
+                "Fmax [N]": Fmax,
+                "Fmin [N]": Fmin,
+                "Fmax-Fmin [N]": force_span,
+                "Prüfung L1": _verdict(l1_ok),
+                "Prüfung F2": _verdict(f2_ok),
+                "Ergebnis": _verdict(l1_ok and f2_ok),
+            }
+        )
+
+        l1_point = (L1, F1)
+        l2_point = (L2, F2)
+
+        print(f"L1 = {format_decimal(round(L1, 3))} mm -> {_verdict(l1_ok)}")
+        print(f"F2 = {format_decimal(round(F2, 1))} N -> {_verdict(f2_ok)}")
+
+    except ValueError as error:
+        print(f"\nBerechnung L1/L2 nicht möglich: {error}")
+        row["Ergebnis"] = NOT_OK
+        row["Bemerkung"] = str(error)
+
+    # Save plot regardless of whether L1/L2 was found
+    plot_last_cycle(
+        sheet_name,
+        mean_curve,
+        export_folder,
+        params.mode,
+        l1_point=l1_point,
+        l2_point=l2_point,
+    )
+
+    return row
+
+
+COLUMNS = [
+    "Blatt",
+    "L1 [mm]",
+    "F1 [N]",
+    "L2 [mm]",
+    "F2 [N]",
+    "Fmax [N]",
+    "Fmin [N]",
+    "Fmax-Fmin [N]",
+    "Prüfung L1",
+    "Prüfung F2",
+    "Ergebnis",
+    "Bemerkung",
+]
+
+DECIMALS = {
+    "L1 [mm]": 6,
+    "F1 [N]": 3,
+    "L2 [mm]": 6,
+    "F2 [N]": 3,
+    "Fmax [N]": 3,
+    "Fmin [N]": 3,
+    "Fmax-Fmin [N]": 3,
+}
+
+
+def print_parameters(params: TestParameters) -> None:
+    print(f"\nPrüfmodus: {params.mode}")
+    print(f"Prüfkraft F1:        {format_decimal(params.target_force)} N")
+    print(f"Wegdifferenz L1-L2:  {format_decimal(params.height_difference)} mm")
     print(
-        f"\nExportordner: {export_folder}"
+        f"Prüfgrenze L1:       {format_decimal(params.l1_nominal)} "
+        f"± {format_decimal(params.l1_tolerance)} mm"
+    )
+    print(
+        f"Prüfgrenze F2:       {format_decimal(params.f2_nominal)} "
+        f"± {format_decimal(params.f2_tolerance)} N"
     )
 
 
-    # Number of setting cycles is currently not needed.
-    # setting_cycles = get_setting_cycles()
+def run_evaluation(
+    excel_file: Path,
+    export_folder: Path,
+    params: TestParameters,
+) -> pd.DataFrame | None:
+    """Evaluate all worksheets of the Excel file and export results."""
 
-    # Load measurement data
     workbook = load_workbook(excel_file)
 
-    print("\nDatei erfolgreich geladen:")
+    print("\nDatei geladen:")
     print(excel_file)
 
     if not workbook:
         print("\nKeine gültigen Messdaten gefunden.")
-        return
+        return None
 
-    print("\nGefundene Tabellenblätter:")
+    results = [
+        evaluate_sheet(sheet_name, data, params, export_folder)
+        for sheet_name, data in workbook.items()
+    ]
 
-    results = []
+    results_df = pd.DataFrame(results).reindex(columns=COLUMNS)
 
-    for sheet_name, data in workbook.items():
+    # Rounded copy for console and CSV
+    output_df = results_df.copy()
+    for column, decimals in DECIMALS.items():
+        output_df[column] = output_df[column].round(decimals)
 
-        print(f"\n--- {sheet_name} ---")
-        print(f"Messpunkte: {len(data)}")
+    print("\n\n==============================================")
+    print(f"ERGEBNISÜBERSICHT – Modus {params.mode}")
+    print("==============================================")
+    print_parameters(params)
+    print()
 
-        cycle_starts = find_cycle_starts(data)
+    console_df = output_df.drop(columns=["Bemerkung"])
+    if results_df["Bemerkung"].notna().any():
+        console_df["Bemerkung"] = output_df["Bemerkung"]
 
-        print(
-            f"Gefundene Zyklusstarts: {cycle_starts}"
-        )
-
-        if not cycle_starts:
-            print("Kein Zyklus gefunden.")
-            continue
-
-        last_cycle = get_last_cycle(data)
-
-        print(
-            f"Messpunkte letzter Zyklus: "
-            f"{len(last_cycle)}"
-        )
-
-        mean_curve = calculate_mean_force_curve(
-            last_cycle
-        )
-
-        # DEBUG
-        """ plot_l1_debug(
-            mean_curve,
-            target_force=350.0,
-            height_window=0.05,
-        ) """
-
-        # Calculate L1, F1, L2 and F2
-        try:
-
-            L1, F1, L2, F2 = calculate_l1_l2(
-                mean_curve
-            )
-
-            Fmax, Fmin, tolerance = calculate_force_range(
-                last_cycle,
-                L1,
-                L2,
-            )
-
-
-            results.append(
-                {
-                    "Sheet": sheet_name,
-                    "L1": L1,
-                    "F1": F1,
-                    "L2": L2,
-                    "F2": F2,
-                    "Fmax": Fmax,
-                    "Fmin": Fmin,
-                    "Tolerance": tolerance,
-                }
-            )
-
-
-        except ValueError as error:
-
-            print(
-                f"\nBerechnung L1/L2 nicht möglich: {error}"
-            )
-
-            results.append(
-                {
-                    "Sheet": sheet_name,
-                    "L1": None,
-                    "F1": None,
-                    "L2": None,
-                    "F2": None,
-                    "Fmax": None,
-                    "Fmin": None,
-                }
-            )
-
-        # Save plot regardless of whether L1/L2 was found
-        last_cycle = get_last_cycle(data)
-        plot_last_cycle(
-            sheet_name,
-            last_cycle,
-            mean_curve,
-            export_folder,
-        )
-
-
-            
-
-
-
-    # ============================================================
-    # Result summary
-    # ============================================================
-
-    if results:
-
-        results_df = pd.DataFrame(results)
-
-        print("\n\n==============================================")
-        print("ERGEBNISÜBERSICHT")
-        print("==============================================")
-
-        print(
-            results_df.to_string(
-                index=False,
-                formatters={
-                    "L1": lambda x: "-" if pd.isna(x) else f"{x:.6f}",
-                    "F1": lambda x: "-" if pd.isna(x) else f"{x:.3f}",
-                    "L2": lambda x: "-" if pd.isna(x) else f"{x:.6f}",
-                    "F2": lambda x: "-" if pd.isna(x) else f"{x:.3f}",
-                    "Fmax": lambda x: "-" if pd.isna(x) else f"{x:.3f}",
-                    "Fmin": lambda x: "-" if pd.isna(x) else f"{x:.3f}",
-                    "Tolerance": lambda x: "-" if pd.isna(x) else f"{x:.3f}",
-                },
-            )
-        )
-
-        results_csv = (
-            export_folder / "Ergebnisübersicht.csv"
-        )
-
-        results_df.to_csv(
-            results_csv,
+    print(
+        console_df.to_string(
             index=False,
-            sep=";",
-            decimal=",",
+            na_rep="-",
+            formatters={
+                column: (
+                    lambda x, d=decimals: "-"
+                    if pd.isna(x)
+                    else f"{x:.{d}f}".replace(".", ",")
+                )
+                for column, decimals in DECIMALS.items()
+            },
         )
+    )
 
-        print(
-            f"CSV gespeichert: {results_csv}"
-        )
+    results_csv = export_folder / f"Ergebnisübersicht_{params.mode}.csv"
+
+    # utf-8-sig: Excel then shows umlauts (ü, ä, ...) correctly
+    output_df.to_csv(
+        results_csv,
+        index=False,
+        sep=";",
+        decimal=",",
+        encoding="utf-8-sig",
+    )
+
+    print(f"\nCSV gespeichert: {results_csv}")
+
+    return results_df
 
 
+def main() -> None:
+    """Run the measurement evaluation with dialogs."""
 
+    print("=== Auswertung 18651 / 18653 ===\n")
+
+    mode = select_mode()
+    params = DEFAULTS[mode]
+
+    params = ask_test_values(params)
+    params = ask_acceptance_limits(params)
+
+    print_parameters(params)
+
+    excel_file = select_excel_file()
+    export_folder = select_export_folder()
+
+    print(f"\nExportordner: {export_folder}")
+
+    run_evaluation(excel_file, export_folder, params)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,13 @@ import numpy as np
 import pandas as pd
 
 
+def _de(value: float, decimals: int | None = None) -> str:
+    """Format a number with German decimal comma for messages."""
+
+    text = f"{value:g}" if decimals is None else f"{value:.{decimals}f}"
+    return text.replace(".", ",")
+
+
 def find_cycle_starts(
     data: pd.DataFrame,
     threshold: float = 10.0,
@@ -48,7 +55,7 @@ def get_last_cycle(
 
     if not cycle_starts:
         raise ValueError(
-            f"Kein Zyklusstart bei {threshold} N gefunden."
+            f"Kein Zyklusstart bei {_de(threshold)} N gefunden."
         )
 
     last_start = cycle_starts[-1]
@@ -201,11 +208,12 @@ def calculate_mean_force_curve(
 
 def calculate_l1_l2(
     mean_curve: pd.DataFrame,
-    target_force: float = 350.0,
-    height_difference: float = 5.59,
+    target_force: float,
+    height_difference: float,
 ) -> tuple[float, float, float, float]:
     """
-    Find the highest height L1 where mean force equals target_force.
+    Find the highest height L1 where mean force equals target_force
+    (e.g. 350 N in mode 18653, 165 N in mode 18651).
 
     Then calculate:
 
@@ -227,7 +235,7 @@ def calculate_l1_l2(
     force = curve["mean_force"].to_numpy(dtype=float)
 
     print("\n--- Suche L1 ---")
-    print(f"Gesuchter F1: {target_force:.3f} N")
+    print(f"Gesuchter F1: {_de(target_force, 3)} N")
 
     # ---------------------------------------------------------
     # Find EVERY crossing of target_force
@@ -267,8 +275,8 @@ def calculate_l1_l2(
 
     print(
         f"Kraftbereich: "
-        f"{force.min():.3f} N bis "
-        f"{force.max():.3f} N"
+        f"{_de(force.min(), 3)} N bis "
+        f"{_de(force.max(), 3)} N"
     )
 
     if not l1_candidates:
@@ -288,16 +296,16 @@ def calculate_l1_l2(
         )
 
         print(
-            f"  L = {distance[closest_index]:.9f}"
+            f"  L = {_de(distance[closest_index], 9)}"
         )
 
         print(
-            f"  F = {force[closest_index]:.9f} N"
+            f"  F = {_de(force[closest_index], 9)} N"
         )
 
         raise ValueError(
             f"Kein Schnittpunkt mit "
-            f"{target_force} N gefunden."
+            f"{_de(target_force)} N gefunden."
         )
 
     # Remove practically identical solutions
@@ -326,13 +334,13 @@ def calculate_l1_l2(
 
     for candidate in unique_candidates:
         print(
-            f"  L = {candidate:.9f}"
+            f"  L = {_de(candidate, 9)}"
         )
 
     # ---------------------------------------------------------
     # IMPORTANT:
     #
-    # L1 is the HIGHEST height where F = 350 N
+    # L1 is the HIGHEST height where F = target_force
     # ---------------------------------------------------------
 
     L1 = max(unique_candidates)
@@ -352,10 +360,10 @@ def calculate_l1_l2(
     if L2 < distance.min() or L2 > distance.max():
 
         raise ValueError(
-            f"L2 = {L2:.9f} liegt außerhalb des "
+            f"L2 = {_de(L2, 9)} liegt außerhalb des "
             f"Messbereichs "
-            f"({distance.min():.9f} bis "
-            f"{distance.max():.9f})."
+            f"({_de(distance.min(), 9)} bis "
+            f"{_de(distance.max(), 9)})."
         )
 
     F2 = np.interp(
@@ -389,7 +397,7 @@ def print_values_around(
         closest_index + points + 1,
     )
 
-    print(f"\n--- Werte um {label} = {height:.6f} ---")
+    print(f"\n--- Werte um {label} = {_de(height, 6)} ---")
 
     print(
         mean_curve.iloc[start:end][
@@ -425,7 +433,7 @@ def calculate_force_range(
     if section.empty:
         raise ValueError(
             f"Keine Messwerte zwischen "
-            f"L2={L2:.6f} und L1={L1:.6f} gefunden."
+            f"L2={_de(L2, 6)} und L1={_de(L1, 6)} gefunden."
         )
 
     Fmax = section["load"].max()
@@ -434,3 +442,18 @@ def calculate_force_range(
     tolerance = Fmax - Fmin
 
     return Fmax, Fmin, tolerance
+
+
+def is_within_tolerance(
+    value: float,
+    nominal: float,
+    tolerance: float,
+) -> bool:
+    """
+    Check nominal - tolerance <= value <= nominal + tolerance.
+
+    A tiny margin absorbs floating point rounding, so that a value
+    exactly on the limit (e.g. 6.4 for 6.9 ± 0.5) counts as inside.
+    """
+
+    return abs(value - nominal) <= tolerance + 1e-9
