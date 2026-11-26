@@ -33,7 +33,7 @@ LANGUAGES: dict[str, dict[str, str]] = {
         "mean": "Mean curve",
         "x_label": "Distance [mm]",
         "y_label": "Force [N]",
-        "mode": "Test",
+        "mode": "",  # English title is exactly "Sample <n>"
         "decimal": ".",
         "saved": "Diagramm (EN) gespeichert",
     },
@@ -49,7 +49,7 @@ def plot_folder(export_folder: Path, language: str) -> Path:
 
 
 def plot_last_cycle(
-    sheet_name: str,
+    title: str,
     mean_curve: pd.DataFrame,
     output_folder: Path,
     mode: str,
@@ -110,8 +110,13 @@ def plot_last_cycle(
             fontsize=9,
         )
 
+    file_stem = title.replace(" ", "_")
+
+    if texts["mode"]:
+        title = f"{title} ({texts['mode']} {mode})"
+
     plt.title(
-        f"{sheet_name} ({texts['mode']} {mode})",
+        title,
         fontsize=14,
         fontweight="bold",
     )
@@ -124,7 +129,7 @@ def plot_last_cycle(
     plt.tight_layout()
 
     output_file = (
-        output_folder / f"{sheet_name}_{texts['file_suffix']}_{mode}.png"
+        output_folder / f"{file_stem}_{texts['file_suffix']}_{mode}.png"
     )
 
     plt.savefig(output_file, dpi=300, bbox_inches="tight")
@@ -137,17 +142,28 @@ def plot_last_cycle(
 
 def save_plots(
     sheet_name: str,
+    sample_number: int,
     mean_curve: pd.DataFrame,
     export_folder: Path,
     mode: str,
     l1_point: tuple[float, float] | None = None,
     l2_point: tuple[float, float] | None = None,
 ) -> None:
-    """Save the plot in German (internal) and English (customers)."""
+    """
+    Save the plot in German (internal) and English (customers).
+
+    German plots are titled with the worksheet name, English plots
+    with "Sample <n>" so no internal sheet names reach customers.
+    """
+
+    titles = {
+        "de": sheet_name,
+        "en": f"Sample {sample_number}",
+    }
 
     for language in LANGUAGES:
         plot_last_cycle(
-            sheet_name,
+            titles[language],
             mean_curve,
             plot_folder(export_folder, language),
             mode,

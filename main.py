@@ -38,15 +38,16 @@ def _verdict(passed: bool) -> str:
 
 def evaluate_sheet(
     sheet_name: str,
+    sample_number: int,
     data: pd.DataFrame,
     params: TestParameters,
     export_folder: Path,
 ) -> dict:
     """Evaluate one worksheet and return one row of the result table."""
 
-    row: dict = {"Blatt": sheet_name}
+    row: dict = {"Blatt": sheet_name, "Sample (EN)": sample_number}
 
-    print(f"\n--- {sheet_name} ---")
+    print(f"\n--- {sheet_name} (Sample {sample_number}) ---")
     print(f"Messpunkte: {len(data)}")
 
     # Last cycle and mean curve of loading/unloading
@@ -106,6 +107,7 @@ def evaluate_sheet(
     # Save plots (German + English) regardless of whether L1/L2 was found
     save_plots(
         sheet_name,
+        sample_number,
         mean_curve,
         export_folder,
         params.mode,
@@ -118,6 +120,7 @@ def evaluate_sheet(
 
 COLUMNS = [
     "Blatt",
+    "Sample (EN)",
     "L1 [mm]",
     "F1 [N]",
     "L2 [mm]",
@@ -173,8 +176,8 @@ def run_evaluation(
         return None
 
     results = [
-        evaluate_sheet(sheet_name, data, params, export_folder)
-        for sheet_name, data in workbook.items()
+        evaluate_sheet(sheet_name, number, data, params, export_folder)
+        for number, (sheet_name, data) in enumerate(workbook.items(), start=1)
     ]
 
     results_df = pd.DataFrame(results).reindex(columns=COLUMNS)

@@ -201,6 +201,7 @@ Im gewählten Exportordner entstehen:
   | Spalte          | Bedeutung                                              |
   |-----------------|--------------------------------------------------------|
   | Blatt           | Name des Tabellenblatts                                |
+  | Sample (EN)     | Nummer n im englischen Diagramm „Sample n“             |
   | L1 [mm]         | Weg, an dem die Mittelwertkurve F1 erreicht            |
   | F1 [N]          | Prüfkraft (Eingabewert)                                |
   | L2 [mm]         | L1 − Wegdifferenz                                      |
@@ -219,16 +220,17 @@ Im gewählten Exportordner entstehen:
 - Unterordner **`Diagramme_DE`**: ein Diagramm pro Probe auf Deutsch
   (`<Blattname>_Auswertung_<Modus>.png`) für den internen Gebrauch.
 - Unterordner **`Diagrams_EN`**: dasselbe Diagramm komplett auf Englisch
-  (`<Blattname>_Evaluation_<Modus>.png`, Dezimalpunkt) zur Weitergabe an
-  Kunden.
+  (Dezimalpunkt) zur Weitergabe an Kunden. Titel ist immer
+  **„Sample 1“, „Sample 2“, …** in der Reihenfolge der ausgewerteten
+  Tabellenblätter; Dateiname `Sample_<n>_Evaluation_<Modus>.png`.
+  Interne Blattnamen erscheinen dort also nicht. Welches Blatt zu welcher
+  Sample-Nummer gehört, steht in der CSV-Spalte **„Sample (EN)“**.
 
   Beide Diagramme zeigen Belastungs-, Entlastungs- und Mittelwertkurve;
   L1/F1 und L2/F2 sind als Punkte markiert. Die i. O./n. i. O.-Bewertung
   steht **nicht** im Diagramm, nur in der CSV-Datei.
 
-  **Hinweis:** Der Diagrammtitel ist der Name des Tabellenblatts. Wenn die
-  englischen Diagramme an Kunden gehen, die Blätter in der Excel-Datei
-  entsprechend benennen (z. B. „Sample_1“ statt „Probe_1“).
+  Übersprungene Blätter (z. B. Infoblätter) erhalten keine Sample-Nummer.
 
 Die verwendeten Prüfwerte und Grenzen stehen zusätzlich im Konsolenfenster.
 
