@@ -9,6 +9,45 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
 
+# Texts and number format per plot language.
+#   "de": internal plots (German, decimal comma)
+#   "en": plots for customers (English, decimal point)
+LANGUAGES: dict[str, dict[str, str]] = {
+    "de": {
+        "folder": "Diagramme_DE",
+        "file_suffix": "Auswertung",
+        "loading": "Belastung",
+        "unloading": "Entlastung",
+        "mean": "Mittelwertkurve",
+        "x_label": "Weg [mm]",
+        "y_label": "Kraft [N]",
+        "mode": "Modus",
+        "decimal": ",",
+        "saved": "Diagramm (DE) gespeichert",
+    },
+    "en": {
+        "folder": "Diagrams_EN",
+        "file_suffix": "Evaluation",
+        "loading": "Loading",
+        "unloading": "Unloading",
+        "mean": "Mean curve",
+        "x_label": "Distance [mm]",
+        "y_label": "Force [N]",
+        "mode": "Test",
+        "decimal": ".",
+        "saved": "Diagramm (EN) gespeichert",
+    },
+}
+
+
+def plot_folder(export_folder: Path, language: str) -> Path:
+    """Return (and create) the sub folder for plots of one language."""
+
+    folder = export_folder / LANGUAGES[language]["folder"]
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def plot_last_cycle(
     sheet_name: str,
     mean_curve: pd.DataFrame,
@@ -16,11 +55,14 @@ def plot_last_cycle(
     mode: str,
     l1_point: tuple[float, float] | None = None,
     l2_point: tuple[float, float] | None = None,
+    language: str = "de",
 ) -> Path:
     """
     Save loading, unloading and mean force curve of the last cycle
-    as a PNG. If given, L1/F1 and L2/F2 are marked in the plot.
+    as a PNG in output_folder. If given, L1/F1 and L2/F2 are marked.
     """
+
+    texts = LANGUAGES[language]
 
     plt.figure(figsize=(12, 6))
 
@@ -29,7 +71,7 @@ def plot_last_cycle(
         mean_curve["first_half_force"],
         color="#2F5597",
         linewidth=1.25,
-        label="Belastung",
+        label=texts["loading"],
     )
 
     plt.plot(
@@ -37,7 +79,7 @@ def plot_last_cycle(
         mean_curve["second_half_force"],
         color="#548235",
         linewidth=1.00,
-        label="Entlastung",
+        label=texts["unloading"],
     )
 
     plt.plot(
@@ -45,7 +87,7 @@ def plot_last_cycle(
         mean_curve["mean_force"],
         color="#C00000",
         linewidth=1.50,
-        label="Mittelwertkurve",
+        label=texts["mean"],
     )
 
     for point, name in ((l1_point, "L1"), (l2_point, "L2")):
@@ -58,10 +100,10 @@ def plot_last_cycle(
 
         plt.plot(distance, force, "o", color="black", markersize=6)
 
+        label = f"{name} = {distance:.3f} mm\n{force_name} = {force:.1f} N"
+
         plt.annotate(
-            f"{name} = {distance:.3f} mm\n{force_name} = {force:.1f} N".replace(
-                ".", ","
-            ),
+            label.replace(".", texts["decimal"]),
             xy=(distance, force),
             xytext=(10, 10),
             textcoords="offset points",
@@ -69,23 +111,47 @@ def plot_last_cycle(
         )
 
     plt.title(
-        f"{sheet_name} (Modus {mode})",
+        f"{sheet_name} ({texts['mode']} {mode})",
         fontsize=14,
         fontweight="bold",
     )
 
-    plt.xlabel("Weg [mm]", fontsize=11)
-    plt.ylabel("Kraft [N]", fontsize=11)
+    plt.xlabel(texts["x_label"], fontsize=11)
+    plt.ylabel(texts["y_label"], fontsize=11)
 
     plt.grid(True, color="#D9DEE3", linewidth=0.7, alpha=0.8)
     plt.legend(frameon=False)
     plt.tight_layout()
 
-    output_file = output_folder / f"{sheet_name}_Auswertung_{mode}.png"
+    output_file = (
+        output_folder / f"{sheet_name}_{texts['file_suffix']}_{mode}.png"
+    )
 
     plt.savefig(output_file, dpi=300, bbox_inches="tight")
     plt.close()
 
-    print(f"Diagramm gespeichert: {output_file}")
+    print(f"{texts['saved']}: {output_file}")
 
     return output_file
+
+
+def save_plots(
+    sheet_name: str,
+    mean_curve: pd.DataFrame,
+    export_folder: Path,
+    mode: str,
+    l1_point: tuple[float, float] | None = None,
+    l2_point: tuple[float, float] | None = None,
+) -> None:
+    """Save the plot in German (internal) and English (customers)."""
+
+    for language in LANGUAGES:
+        plot_last_cycle(
+            sheet_name,
+            mean_curve,
+            plot_folder(export_folder, language),
+            mode,
+            l1_point=l1_point,
+            l2_point=l2_point,
+            language=language,
+        )

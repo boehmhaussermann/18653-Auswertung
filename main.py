@@ -17,7 +17,7 @@ from src.cycle_detector import (
     is_within_tolerance,
 )
 from src.excel_reader import load_workbook
-from src.exporter import plot_last_cycle
+from src.exporter import save_plots
 from src.user_input import (
     ask_acceptance_limits,
     ask_test_values,
@@ -103,8 +103,8 @@ def evaluate_sheet(
         row["Ergebnis"] = NOT_OK
         row["Bemerkung"] = str(error)
 
-    # Save plot regardless of whether L1/L2 was found
-    plot_last_cycle(
+    # Save plots (German + English) regardless of whether L1/L2 was found
+    save_plots(
         sheet_name,
         mean_curve,
         export_folder,
