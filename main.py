@@ -231,6 +231,7 @@ def evaluate_sheet(
         params.mode,
         l1_point=sample.l1_point,
         l2_point=sample.l2_point,
+        target_force=params.target_force,
     )
 
     return sample

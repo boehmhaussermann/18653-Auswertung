@@ -302,7 +302,8 @@ Im gewählten Exportordner entstehen:
   Sample-Nummer gehört, steht in der CSV-Spalte **„Sample (EN)“**.
 
   Beide Diagramme zeigen Belastungs-, Entlastungs- und Mittelwertkurve;
-  L1/F1 und L2/F2 sind als Punkte markiert. Die i. O./n. i. O.-Bewertung
+  L1/F1 und L2/F2 sind als Punkte markiert, die gesuchte Prüfkraft F1 als
+  waagerechte gepunktete Linie. Die i. O./n. i. O.-Bewertung
   steht **nicht** in den PNG-Diagrammen, sondern in der CSV-Datei und in
   den PDF-Berichten.
 

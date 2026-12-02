@@ -26,6 +26,7 @@ LANGUAGES: dict[str, dict[str, str]] = {
         "mode": "Modus",
         "decimal": ",",
         "saved": "Diagramm (DE) gespeichert",
+        "target": "Prüfkraft F1 = {force} N",
         "outside": "außerhalb des Messbereichs,\nF2 nicht bestimmbar",
     },
     "en": {
@@ -39,6 +40,7 @@ LANGUAGES: dict[str, dict[str, str]] = {
         "mode": "",  # English title is exactly "Sample <n>"
         "decimal": ".",
         "saved": "Diagramm (EN) gespeichert",
+        "target": "Test force F1 = {force} N",
         "outside": "outside the measured range,\nF2 not determinable",
     },
 }
@@ -60,14 +62,28 @@ def draw_cycle(
     l1_point: tuple[float, float] | None = None,
     l2_point: tuple[float, float] | None = None,
     language: str = "de",
+    target_force: float | None = None,
 ) -> None:
     """
     Draw loading, unloading and mean force curve of the last cycle
-    into the given axes. If given, L1/F1 and L2/F2 are marked.
+    into the given axes. If given, L1/F1 and L2/F2 are marked and the
+    searched force F1 is shown as a horizontal dotted line.
     Used for the PNG files and the PDF reports.
     """
 
     texts = LANGUAGES[language]
+
+    if target_force is not None:
+        ax.axhline(
+            target_force,
+            color=theme.MUTED,
+            linestyle=":",
+            linewidth=1.3,
+            zorder=1,
+            label=texts["target"].format(
+                force=f"{target_force:g}".replace(".", texts["decimal"])
+            ),
+        )
 
     ax.plot(
         mean_curve["distance"],
@@ -153,13 +169,17 @@ def plot_last_cycle(
     l1_point: tuple[float, float] | None = None,
     l2_point: tuple[float, float] | None = None,
     language: str = "de",
+    target_force: float | None = None,
 ) -> Path:
     """Save the cycle plot as a PNG in output_folder."""
 
     texts = LANGUAGES[language]
 
     fig, ax = plt.subplots(figsize=(12, 6))
-    draw_cycle(ax, title, mean_curve, mode, l1_point, l2_point, language)
+    draw_cycle(
+        ax, title, mean_curve, mode, l1_point, l2_point, language,
+        target_force=target_force,
+    )
     fig.tight_layout()
 
     file_stem = title.replace(" ", "_")
@@ -184,6 +204,7 @@ def save_plots(
     mode: str,
     l1_point: tuple[float, float] | None = None,
     l2_point: tuple[float, float] | None = None,
+    target_force: float | None = None,
 ) -> None:
     """
     Save the plot in German (internal) and English (customers).
@@ -206,4 +227,5 @@ def save_plots(
             l1_point=l1_point,
             l2_point=l2_point,
             language=language,
+            target_force=target_force,
         )

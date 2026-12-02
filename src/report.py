@@ -487,6 +487,7 @@ def _plot_page(fig, sample, params, language, texts) -> None:
         sample.l1_point,
         sample.l2_point,
         language,
+        target_force=params.target_force,
     )
 
     colour = {True: theme.OK, False: theme.NOT_OK, None: theme.WARN}[
